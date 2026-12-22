@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
+import sharp from "sharp";
 import { DateTime, IANAZone } from "luxon";
 import { calendarFile } from "./ics.js";
 import { whenText } from "./mail.js";
@@ -58,6 +59,25 @@ function limiter(max, minutes) {
   };
 }
 
+// Phone-sized copies of photos, made on first request. The newest few stay in memory.
+const WIDTHS = [480, 960, 1600];
+sharp.concurrency(1);
+function resizer(keep = 60) {
+  const made = new Map();
+  return (key, width, read) => {
+    const name = `${key}/${width}`;
+    let job = made.get(name);
+    if (!job) {
+      job = read().then((bytes) => sharp(bytes).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer());
+      job.catch(() => made.delete(name));
+    }
+    made.delete(name);
+    made.set(name, job);
+    if (made.size > keep) made.delete(made.keys().next().value);
+    return job;
+  };
+}
+
 export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonicalHost = "", sendMail = null, ownerEmail = "", now = () => new Date() }) {
   const app = express();
   const canLogIn = adminPassword.length >= 12;
@@ -102,9 +122,15 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
   app.get("/api/hands-on", async (_req, res) => {
     res.json(await db.query(`select ${HANDS} from hands_on_entries where published order by sort_order desc, id desc`));
   });
+  const resized = resizer();
   app.get("/api/images/:id", async (req, res) => {
     const [file] = await db.query("select type, octet_length(bytes) as size from images where id = $1", [req.params.id]);
     if (!file) throw new Problem(404, "Not found.");
+    const width = Number(req.query.w);
+    if (WIDTHS.includes(width) && ["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      const small = await resized(req.params.id, width, async () => Buffer.from((await db.query("select bytes from images where id = $1", [req.params.id]))[0].bytes)).catch(() => null);
+      if (small) return res.set({ "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable" }).end(small);
+    }
     // Browsers ask for video in pieces (Safari won't play it otherwise), so honour ranges, 2 MB at a time.
     const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
     const first = range ? Number(range[1]) : 0;

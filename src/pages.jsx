@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Languages, Mail, MapPin, Network, Server, Users } from "lucide-react";
 import { EMAIL, Shell, YEAR } from "./Shell.jsx";
-import { Topology } from "./Topology.jsx";
-import { list, useApi } from "./lib.js";
+import { Topology, TopologyNarrow } from "./Topology.jsx";
+import { list, photo, useApi } from "./lib.js";
 import { NewYearStrip } from "./NewYearStrip.jsx";
 
 const STRENGTHS = [
@@ -52,7 +52,7 @@ export function Home() {
           </div>
         </div>
         <div className="strengths">
-          <Topology active={active} />
+          <Topology active={active} /><TopologyNarrow active={active} />
           <ol aria-label="What I bring">
             {STRENGTHS.map(([name, copy], i) => (
               <li key={name} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(-1)}>
@@ -126,12 +126,13 @@ export function Experience() {
   );
 }
 
+const CARD = "(max-width: 48rem) 92vw, 36rem";
 function BeforeAfter({ title, before, after }) {
   const [at, setAt] = useState(50);
   return (
     <div className="compare" style={{ "--at": `${at}%` }}>
-      <img src={after} alt={`${title}, after`} />
-      <img className="before" src={before} alt={`${title}, before`} />
+      <img {...photo(after, CARD)} loading="lazy" alt={`${title}, after`} />
+      <img className="before" {...photo(before, CARD)} loading="lazy" alt={`${title}, before`} />
       <input type="range" min="0" max="100" value={at} onChange={(e) => setAt(e.target.value)} aria-label="Slide between before and after" />
       <span>Before</span><span>After</span>
     </div>
@@ -151,7 +152,7 @@ export function Projects() {
           {data.projects.map((p) => (
             <article key={p.id}>
               {p.beforeImage && p.afterImage ? <BeforeAfter title={p.title} before={p.beforeImage} after={p.afterImage} />
-                : (p.afterImage || p.beforeImage) && <img src={p.afterImage ?? p.beforeImage} alt={p.title} loading="lazy" />}
+                : (p.afterImage || p.beforeImage) && <img {...photo(p.afterImage ?? p.beforeImage, CARD)} alt={p.title} loading="lazy" />}
               <p className="where">{p.category}</p>
               <h2>{p.title}</h2>
               <p>{p.summary}</p>
@@ -194,7 +195,7 @@ export function HandsOn() {
         <div className="log">
           {data.map((e) => (
             <article key={e.id} className={e.image ? "" : "plain"}>
-              {e.image && <img src={e.image} alt={e.title} loading="lazy" />}
+              {e.image && <img {...photo(e.image, CARD)} alt={e.title} loading="lazy" />}
               <div>
                 <p className="where">{e.category}, {e.workDate}</p>
                 <h2>{e.title}</h2>

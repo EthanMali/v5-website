@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import sharp from "sharp";
 import { createApp } from "./app.js";
 import { openDb } from "./db.js";
 import { createMailer } from "./mail.js";
@@ -245,4 +246,19 @@ test("gallery: photos and video, ranges for playback, removal deletes the file",
   await call("DELETE", `/api/admin/gallery/${added.body.id}`);
   assert.equal((await fetch(base + url)).status, 404);
   assert.equal((await call("GET", "/api/gallery", undefined, false)).body.length, 0);
+});
+
+test("photos come in phone sizes; odd widths and unreadable files fall back to the original", async () => {
+  const put = async (body) => (await (await fetch(base + "/api/admin/images", { method: "POST", headers: { cookie, "Content-Type": "image/jpeg" }, body })).json()).url;
+  const original = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: "#17324d" } }).jpeg().toBuffer();
+  const url = await put(original);
+  for (let i = 0; i < 2; i++) {
+    const small = await fetch(`${base}${url}?w=480`);
+    assert.equal(small.headers.get("content-type"), "image/webp");
+    const { width, height } = await sharp(Buffer.from(await small.arrayBuffer())).metadata();
+    assert.deepEqual([width, height], [480, 240]);
+  }
+  assert.deepEqual(Buffer.from(await (await fetch(`${base}${url}?w=481`)).arrayBuffer()), original);
+  const broken = Buffer.from("not a photo");
+  assert.deepEqual(Buffer.from(await (await fetch(`${base}${await put(broken)}?w=480`)).arrayBuffer()), broken);
 });

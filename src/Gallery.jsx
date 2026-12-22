@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Play, X } from "lucide-react";
 import { Shell } from "./Shell.jsx";
-import { useApi } from "./lib.js";
+import { photo, useApi } from "./lib.js";
 
 const isVideo = (item) => item.type.startsWith("video/");
 
@@ -18,7 +18,7 @@ export default function Gallery() {
             <li key={item.id}>
               <button onClick={() => setOpen(i)} aria-label={`Open ${isVideo(item) ? "video" : "photo"}${item.caption ? `: ${item.caption}` : ` ${i + 1}`}`}>
                 {isVideo(item) ? <><video src={`${item.url}#t=0.1`} preload="metadata" muted playsInline /><Play className="play" size={40} aria-hidden /></>
-                  : <img src={item.url} alt="" loading="lazy" />}
+                  : <img {...photo(item.url, "(max-width: 40rem) 92vw, 24rem")} alt="" loading="lazy" />}
               </button>
               {item.caption && <p>{item.caption}</p>}
             </li>
@@ -35,16 +35,26 @@ function Viewer({ items, index, go }) {
   const item = items[index];
   useEffect(() => { box.current.showModal(); }, []);
   const step = (by) => go((index + by + items.length) % items.length);
+  const from = useRef(null);
+  const swipe = {
+    onTouchStart: (e) => { from.current = e.touches.length === 1 && e.target.tagName === "IMG" ? e.touches[0] : null; },
+    onTouchEnd: (e) => {
+      if (!from.current || items.length < 2) return;
+      const dx = e.changedTouches[0].clientX - from.current.clientX, dy = e.changedTouches[0].clientY - from.current.clientY;
+      from.current = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    },
+  };
   const onKeyDown = (e) => {
     if (e.target.tagName === "VIDEO" || items.length < 2) return; // arrow keys seek inside a video
     if (e.key === "ArrowLeft") step(-1);
     if (e.key === "ArrowRight") step(1);
   };
   return (
-    <dialog className="viewer" ref={box} aria-label="Gallery viewer" onClose={() => go(-1)} onKeyDown={onKeyDown}
+    <dialog className="viewer" ref={box} aria-label="Gallery viewer" onClose={() => go(-1)} onKeyDown={onKeyDown} {...swipe}
       onClick={(e) => { if (e.target === box.current) box.current.close(); }}>
       {isVideo(item) ? <video key={item.id} src={item.url} controls autoPlay playsInline />
-        : <img key={item.id} src={item.url} alt={item.caption || `Gallery photo ${index + 1}`} />}
+        : <img key={item.id} {...photo(item.url, "96vw")} alt={item.caption || `Gallery photo ${index + 1}`} />}
       <div className="bar">
         <p>{item.caption}</p>
         {items.length > 1 && <>

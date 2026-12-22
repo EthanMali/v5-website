@@ -124,7 +124,7 @@ function Links({ links, timezone, reload }) {
           <div className="actions">
             {l.booking ? <>
               <a className="btn" href={`/api/admin/schedule/bookings/${l.booking.id}/meeting.ics`}>Add to calendar</a>
-              <button className="btn danger" onClick={() => confirm(`Cancel the meeting with ${l.booking.name}? They won't be told automatically, so let them know.`) && act(`/admin/schedule/bookings/${l.booking.id}/cancel`, {})}>Cancel meeting</button>
+              <button className="btn danger" onClick={() => confirm(`Cancel the meeting with ${l.booking.name}? They'll get an email if booking emails are turned on.`) && act(`/admin/schedule/bookings/${l.booking.id}/cancel`, {})}>Cancel meeting</button>
             </> : !l.expired && <button className="btn" onClick={() => act(`/admin/schedule/links/${l.id}/revoke`, { revoked: !l.revoked })}>{l.revoked ? "Turn on" : "Turn off"}</button>}
           </div>
         </article>

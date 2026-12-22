@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CalendarPlus, Clock, MapPin, Phone, Video } from "lucide-react";
 import { Shell } from "./Shell.jsx";
@@ -55,6 +55,9 @@ function Pick({ url, view, onBooked, reload }) {
   const [slot, setSlot] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // On a phone the form opens below the fold, so bring it into view when a time is picked.
+  const form = useRef(null);
+  useEffect(() => { if (slot) form.current?.scrollIntoView({ block: "nearest" }); }, [slot]);
   const times = days.find(([k]) => k === day)?.[1] ?? [];
 
   if (!days.length) return <div className="picker"><h2>No open times right now</h2><p>Reply to Ethan's message and ask for a new link.</p></div>;
@@ -74,7 +77,7 @@ function Pick({ url, view, onBooked, reload }) {
   return (
     <div className="picker">
       <h2>{view.guestName ? `Hi ${view.guestName.split(" ")[0]}, pick a time` : "Pick a time"}</h2>
-      <p className="zone">Times are shown in your time zone, {zone.replace(/_/g, " ")}.</p>
+      <p className="zone">Choose a day, then a time. Times are shown in your time zone, {zone.replace(/_/g, " ")}.</p>
       {error && <p className="status error" role="alert">{error}</p>}
       <div className="days" role="group" aria-label="Day">
         {days.map(([k, [first]]) => (
@@ -87,7 +90,7 @@ function Pick({ url, view, onBooked, reload }) {
         {times.map((s) => <button key={s} type="button" aria-pressed={s === slot} onClick={() => { setSlot(s); setError(""); }}>{time(s)}</button>)}
       </div>
       {slot && (
-        <form className="form" onSubmit={submit}>
+        <form className="form" ref={form} onSubmit={submit}>
           <h3>{longDay(slot)} at {time(slot)}</h3>
           <div className="row">
             <label>Your name<input name="name" required maxLength="120" autoComplete="name" defaultValue={view.guestName} /></label>

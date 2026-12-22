@@ -72,8 +72,7 @@ export function useSave() {
 
 async function upload(file) {
   if (!file?.size) return null;
-  if (file.size > 8 * 1024 * 1024) throw new Error("Images must be under 8 MB.");
-  return (await api("POST", "/admin/images", file)).url;
+  return (await api("POST", "/admin/images", await cleanPhoto(file))).url;
 }
 const fields = (f, ...names) => Object.fromEntries(names.map((n) => [n, String(f.get(n) ?? "")]));
 const Photo = ({ name, children }) => <label>{children}<input name={name} type="file" accept="image/jpeg,image/png,image/webp,image/gif" /></label>;
@@ -94,7 +93,7 @@ function ProjectForm() {
       <label>Short summary<textarea name="summary" rows="3" required placeholder="What was the problem and what did you improve?" /></label>
       <label>Technical details<textarea name="details" rows="5" placeholder="Equipment, process, configuration, testing, and result" /></label>
       <div className="row"><Photo name="before">Before image</Photo><Photo name="after">After image</Photo></div>
-      <p className="hint">JPG, PNG, WebP or GIF, up to 8 MB. With both images, visitors get a before and after slider.</p>
+      <p className="hint">JPG, PNG, WebP or GIF. Photos are resized and their location data is removed. With both images, visitors get a before and after slider.</p>
       <button className="btn solid" disabled={busy}>{busy ? "Saving…" : "Publish project"}</button>
       <Status {...status} />
     </form>
@@ -252,7 +251,7 @@ function GalleryAdmin() {
         {data?.length === 0 && <p>Nothing here yet. Add the first photo or video above.</p>}
         {data?.map((item) => (
           <article key={item.id}>
-            <div className="thumb">{item.type.startsWith("video/") ? <video src={`${item.url}#t=0.1`} preload="metadata" muted playsInline /> : <img src={item.url} alt="" loading="lazy" />}<p>{item.caption || "No caption"}</p></div>
+            <div className="thumb">{item.type.startsWith("video/") ? <video src={`${item.url}#t=0.1`} preload="metadata" muted playsInline /> : <img src={`${item.url}?w=480`} alt="" loading="lazy" />}<p>{item.caption || "No caption"}</p></div>
             <div className="actions"><button className="btn danger" onClick={() => remove(item)}>Remove</button></div>
           </article>
         ))}

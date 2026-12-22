@@ -43,7 +43,7 @@ export default function NewYear() {
 
   return (
     <Shell className="night">
-      <section className="launch" onPointerDown={(e) => { if (!e.target.closest("button")) tap(e); }}>
+      <section className="launch" onClick={(e) => { if (!e.target.closest("button")) tap(e); }}>
         <canvas ref={canvas} aria-hidden="true" />
         <div>
           <h1>{party ? `${year} is up.` : `Routing to ${year}`}</h1>
