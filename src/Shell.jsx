@@ -4,7 +4,7 @@ import { inSeason } from "./newyear.js";
 
 export const EMAIL = "ethan.mali.1120@gmail.com";
 export const YEAR = new Date().getFullYear();
-const PAGES = [["/", "Work"], ["/experience", "Experience"], ["/projects", "Projects"], ["/hands-on", "Hands-on"], ["/business", "Business"], ["/gallery", "Gallery"]];
+const PAGES = [["/", "Work"], ["/experience", "Experience"], ["/projects", "Projects"], ["/business", "Business"], ["/gallery", "Gallery"]];
 
 /** Every page is one sheet of the same drawing: header is the uplink, footer is the title block. */
 export function Shell({ children, className = "" }) {

@@ -13,7 +13,7 @@ const STRENGTHS = [
   ["People skills", "Communicating clearly and helping teams improve."],
 ];
 const DIRECTIONS = [
-  [Hammer, "Hands-on work", "Installation, electrical support, cabling, repairs, and the practical work behind a finished result.", "/hands-on", "Open field log"],
+  [Hammer, "Hands-on work", "Installation, electrical support, cabling, repairs, and the practical work behind a finished result.", "/projects", "See field projects"],
   [Network, "Technical systems", "Networks, live production, troubleshooting, equipment, and infrastructure that people depend on.", "/experience", "See experience"],
   [Code2, "Digital projects", "Websites, business tools, full-stack products, automation, and ideas turned into useful software.", "/projects", "View projects"],
   [Users, "Leadership", "Team coordination, training, planning, communication, and steady execution in live environments.", "/experience", "Read background"],
@@ -48,7 +48,7 @@ export function Home() {
           <p className="lead">I'm Ethan - a developer, technician, hands-on builder, and team lead. I like learning how things work, fixing what doesn't, and leaving every project better than I found it.</p>
           <div className="actions">
             <a className="btn solid" href="#work">Explore my work</a>
-            <Link className="btn" to="/hands-on">See hands-on work</Link>
+            <Link className="btn" to="/projects">See my projects</Link>
           </div>
         </div>
         <div className="strengths">
