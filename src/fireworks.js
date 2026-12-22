@@ -118,9 +118,10 @@ export function createFireworks(canvas) {
 
   function loop(now) {
     // Fixed 60 steps a second, so a 120 Hz screen doesn't run them at double speed.
-    let steps = Math.min(3, Math.floor((now - last) / STEP));
+    // A frame can be stamped slightly before launch() ran, so never let this go below zero.
+    let steps = Math.max(0, Math.min(3, Math.floor((now - last) / STEP)));
     if (steps) last = steps === 3 ? now : last + steps * STEP;
-    while (steps--) {
+    for (; steps > 0; steps--) {
       step();
       quiet = shells.length || sparks.length || flashes.length ? 0 : quiet + 1;
     }
