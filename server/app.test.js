@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { createApp } from "./app.js";
+import { openDb } from "./db.js";
+import { cleanHours, openSlots } from "./slots.js";
+
+const PASSWORD = "local-test-password";
+let clock = new Date("2027-01-04T14:00:00Z"); // Monday 08:00 in Springfield
+let db, server, base, cookie;
+
+const call = async (method, url, body, auth = true) => {
+  const res = await fetch(base + url, {
+    method, headers: { ...(body && { "Content-Type": "application/json" }), ...(auth && cookie && { cookie }) }, body: body && JSON.stringify(body) });
+  const type = res.headers.get("content-type") ?? "";
+  return { status: res.status, headers: res.headers, body: type.includes("json") ? await res.json() : await res.text() };
+};
+const newLink = async (extra) => {
+  const r = await call("POST", "/api/admin/schedule/links", { title: "Intro", guestName: "Sam", duration: 30, mode: "zoom", location: "https://zoom.us/j/1", daysAhead: 14, ...extra });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body.token;
+};
+const guest = { name: "Sam", email: "sam@example.com" };
+
+before(async () => {
+  db = await openDb();
+  await db.query("update schedule_settings set timezone = $1", ["America/Chicago"]);
+  server = createApp({ db, adminPassword: PASSWORD, now: () => clock }).listen(0);
+  await new Promise((r) => server.once("listening", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { server.close(); await db.close(); });
+
+test("admin is closed without signing in", async () => {
+  for (const [m, u] of [["GET", "/api/admin/schedule"], ["POST", "/api/admin/schedule/links"], ["POST", "/api/admin/projects"], ["DELETE", "/api/admin/hands-on/1"], ["POST", "/api/admin/images"]])
+    assert.equal((await call(m, u, m === "GET" ? undefined : {})).status, 401, u);
+  assert.equal((await call("POST", "/api/admin/login", { password: "wrong" })).status, 401);
+  const ok = await call("POST", "/api/admin/login", { password: PASSWORD });
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
+  cookie = ok.headers.get("set-cookie").split(";")[0];
+  assert.equal((await call("GET", "/api/admin/schedule")).status, 200);
+});
+
+test("a missing or short password keeps admin locked", async () => {
+  for (const adminPassword of [undefined, "short"]) {
+    const s = createApp({ db, adminPassword }).listen(0);
+    await new Promise((r) => s.once("listening", r));
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: adminPassword ?? "" }) });
+    assert.equal(r.status, 503);
+    s.close();
+  }
+});
+
+test("without a valid link there is nothing to see or book", async () => {
+  assert.equal((await call("GET", "/api/schedule/nope", undefined, false)).status, 404);
+  assert.equal((await call("POST", "/api/schedule/nope/book", { ...guest, start: clock }, false)).status, 404);
+});
+
+test("guest books, Zoom link appears only then, link is single use, cancel reopens", async () => {
+  const token = await newLink();
+  const url = `/api/schedule/${token}`;
+  const open = (await call("GET", url, undefined, false)).body;
+  assert.equal(open.location, "");
+  assert.equal(open.slots[0], "2027-01-05T15:00:00.000Z"); // 12h notice rules out Monday; Tuesday opens 09:00 Central
+  assert.equal((await call("POST", url + "/book", { ...guest, start: "2027-01-05T03:00:00Z" }, false)).status, 409);
+  assert.equal((await call("POST", url + "/book", { name: "Sam", email: "bad", start: open.slots[0] }, false)).status, 400);
+  const made = await call("POST", url + "/book", { ...guest, start: open.slots[0] }, false);
+  assert.equal(made.status, 201);
+  assert.equal(made.body.location, "https://zoom.us/j/1");
+  assert.equal((await call("POST", url + "/book", { ...guest, start: open.slots[5] }, false)).status, 409);
+  const ics = (await call("GET", url + "/meeting.ics", undefined, false)).body;
+  assert.match(ics, /DTSTART:20270105T150000Z\r\nDTEND:20270105T153000Z/);
+  // Another guest can't take that time, nor one inside the 15 minute gap.
+  const other = (await call("GET", `/api/schedule/${await newLink()}`, undefined, false)).body.slots;
+  assert.equal(other[0], "2027-01-05T16:00:00.000Z");
+  assert.equal((await call("GET", "/api/admin/schedule")).body.links.find((l) => l.token === token).booking.email, guest.email);
+  assert.equal((await call("POST", url + "/cancel", {}, false)).status, 200);
+  assert.equal((await call("GET", url, undefined, false)).body.slots[0], open.slots[0]);
+});
+
+test("two people racing for one time: exactly one wins", async () => {
+  const [a, b] = [await newLink(), await newLink()];
+  const start = "2027-01-06T16:00:00.000Z";
+  const results = await Promise.all([a, b].map((t) => call("POST", `/api/schedule/${t}/book`, { ...guest, start }, false)));
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+});
+
+test("custom hours, phone rules, turned-off and expired links", async () => {
+  const token = await newLink({ mode: "phone", location: "", duration: 60, hours: { 6: [["10:00", "12:00"]] } });
+  const url = `/api/schedule/${token}`;
+  const { slots } = (await call("GET", url, undefined, false)).body;
+  assert.deepEqual(slots.slice(0, 3), ["2027-01-09T16:00:00.000Z", "2027-01-09T16:30:00.000Z", "2027-01-09T17:00:00.000Z"]);
+  assert.equal((await call("POST", url + "/book", { ...guest, start: slots[0] }, false)).status, 400);
+  const { id } = (await call("GET", "/api/admin/schedule")).body.links.find((l) => l.token === token);
+  await call("POST", `/api/admin/schedule/links/${id}/revoke`, { revoked: true });
+  assert.equal((await call("GET", url, undefined, false)).status, 404);
+  const old = await newLink({ daysAhead: 1 });
+  const saved = clock;
+  clock = new Date("2027-01-07T14:00:00Z");
+  assert.deepEqual((await call("GET", `/api/schedule/${old}`, undefined, false)).body.slots, []);
+  assert.equal((await call("GET", "/api/admin/schedule")).body.links.find((l) => l.token === old).expired, true);
+  clock = saved;
+});
+
+test("bad link and settings input is refused", async () => {
+  const link = { title: "x", guestName: "y", duration: 30, mode: "zoom", location: "https://z", daysAhead: 7 };
+  for (const bad of [{ duration: 0 }, { duration: 1.5 }, { mode: "constructor" }, { location: "javascript:alert(1)" }, { guestName: "" }, { hours: {} }])
+    assert.equal((await call("POST", "/api/admin/schedule/links", { ...link, ...bad })).status, 400, JSON.stringify(bad));
+  const { settings } = (await call("GET", "/api/admin/schedule")).body;
+  assert.equal((await call("PUT", "/api/admin/schedule/settings", { ...settings, timezone: "Mars/Base" })).status, 400);
+  assert.equal((await call("PUT", "/api/admin/schedule/settings", { ...settings, daysOff: ["2027-01-05"] })).body.daysOff[0], "2027-01-05");
+  assert.equal((await call("GET", `/api/schedule/${await newLink()}`, undefined, false)).body.slots[0].slice(0, 10), "2027-01-06");
+});
+
+test("hours validation and daylight saving", () => {
+  assert.equal(cleanHours({ 1: [["10:00", "09:00"]] }), null);
+  assert.equal(cleanHours({ 1: [["09:00", "11:00"], ["10:00", "12:00"]] }), null);
+  const settings = { timezone: "America/Chicago", hours: cleanHours({ 5: [["09:00", "09:30"]], 1: [["09:00", "09:30"]] }), days_off: [], buffer_minutes: 0, notice_hours: 0 };
+  const now = new Date("2027-03-12T06:00:00Z");
+  assert.deepEqual(openSlots({ link: { duration: 30, days_ahead: 4, created_at: now, hours: null }, settings, busy: [], now }),
+    ["2027-03-12T15:00:00.000Z", "2027-03-15T14:00:00.000Z"]);
+});
+
+test("content and images round-trip; drafts stay private; the photo goes with its entry", async () => {
+  const png = Buffer.from("89504e470d0a1a0a", "hex");
+  const up = await fetch(base + "/api/admin/images", { method: "POST", headers: { cookie, "Content-Type": "image/png" }, body: png });
+  const { url } = await up.json();
+  assert.deepEqual(Buffer.from(await (await fetch(base + url)).arrayBuffer()), png);
+  const svg = await fetch(base + "/api/admin/images", { method: "POST", headers: { cookie, "Content-Type": "image/svg+xml" }, body: "<svg/>" });
+  assert.equal(svg.status, 415);
+  const entry = { title: "Rack", category: "Cabling", workDate: "2026", summary: "s", sortOrder: 0, image: url, published: false };
+  const { body } = await call("POST", "/api/admin/hands-on", entry);
+  assert.equal((await call("GET", "/api/hands-on")).body.length, 0);
+  assert.equal((await call("PUT", `/api/admin/hands-on/${body.id}`, { ...entry, published: true })).status, 200);
+  assert.equal((await call("GET", "/api/hands-on")).body[0].image, url);
+  await call("DELETE", `/api/admin/hands-on/${body.id}`);
+  assert.equal((await fetch(base + url)).status, 404);
+  assert.equal((await call("POST", "/api/admin/projects", { title: "P", category: "C", summary: "S" })).status, 201);
+  assert.equal((await call("POST", "/api/admin/experiences", { role: "R", company: "C", startDate: "a", endDate: "b", summary: "s" })).status, 201);
+  const content = (await call("GET", "/api/content")).body;
+  assert.equal(content.projects.length + content.experiences.length, 2);
+  await call("POST", "/api/admin/logout", {});
+  assert.equal((await call("GET", "/api/admin/schedule")).status, 401);
+});

@@ -1,0 +1,48 @@
+import "@fontsource/overpass/latin-400.css";
+import "@fontsource/overpass/latin-600.css";
+import "@fontsource/overpass-mono/latin-400.css";
+import "@fontsource/overpass-mono/latin-600.css";
+import "./styles.css";
+import { lazy, StrictMode, Suspense, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
+import { Shell } from "./Shell.jsx";
+import { Experience, HandsOn, Home, Projects } from "./pages.jsx";
+
+const NewYear = lazy(() => import("./NewYear.jsx"));
+const Schedule = lazy(() => import("./Schedule.jsx"));
+const Admin = lazy(() => import("./Admin.jsx"));
+
+const TITLES = { "/experience": "Experience", "/projects": "Projects", "/hands-on": "Hands-on work", "/new-year": "New Year", "/admin": "Admin" };
+
+function PageChange() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const name = pathname.startsWith("/schedule") ? "Schedule" : TITLES[pathname];
+    document.title = name ? `${name} | Ethan Malimon` : "Ethan Malimon | Portfolio";
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [pathname, hash]);
+  return null;
+}
+
+createRoot(document.getElementById("root")).render(
+  <StrictMode>
+    <BrowserRouter>
+      <PageChange />
+      <Suspense fallback={<p className="loading">Loading…</p>}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/experience" element={<Experience />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/hands-on" element={<HandsOn />} />
+          <Route path="/new-year" element={<NewYear />} />
+          <Route path="/schedule" element={<Schedule />} />
+          <Route path="/schedule/:token" element={<Schedule />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="*" element={<Shell><section className="notice"><h1>Page not found</h1><p>No route to this address.</p><Link className="btn" to="/">Go home</Link></section></Shell>} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  </StrictMode>,
+);
