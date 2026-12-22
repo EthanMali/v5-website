@@ -11,6 +11,8 @@ const OWNER = "Ethan Malimon";
 const SESSION_DAYS = 14;
 const MODES = { zoom: "Zoom", in_person: "In person", phone: "Phone call" };
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const VIDEO_TYPES = ["video/mp4", "video/webm"];
+const MB = 1024 * 1024;
 
 class Problem extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -101,9 +103,21 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
     res.json(await db.query(`select ${HANDS} from hands_on_entries where published order by sort_order desc, id desc`));
   });
   app.get("/api/images/:id", async (req, res) => {
-    const [row] = await db.query("select type, bytes from images where id = $1", [req.params.id]);
-    if (!row) throw new Problem(404, "Not found.");
-    res.set({ "Content-Type": row.type, "Cache-Control": "public, max-age=31536000, immutable" }).end(Buffer.from(row.bytes));
+    const [file] = await db.query("select type, octet_length(bytes) as size from images where id = $1", [req.params.id]);
+    if (!file) throw new Problem(404, "Not found.");
+    // Browsers ask for video in pieces (Safari won't play it otherwise), so honour ranges, 2 MB at a time.
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+    const first = range ? Number(range[1]) : 0;
+    if (first >= file.size) return res.status(416).set("Content-Range", `bytes */${file.size}`).end();
+    const last = range ? Math.min(file.size - 1, range[2] ? Number(range[2]) : Infinity, first + 2 * MB - 1) : file.size - 1;
+    if (last < first) throw new Problem(400, "That range is not valid.");
+    const [part] = await db.query("select substring(bytes from $2::int for $3::int) as bytes from images where id = $1", [req.params.id, first + 1, last - first + 1]);
+    if (!part) throw new Problem(404, "Not found.");
+    if (range) res.status(206).set("Content-Range", `bytes ${first}-${last}/${file.size}`);
+    res.set({ "Content-Type": file.type, "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable" }).end(Buffer.from(part.bytes));
+  });
+  app.get("/api/gallery", async (_req, res) => {
+    res.json(await db.query("select id, url, type, caption from gallery order by created_at desc, id desc"));
   });
 
   /* ---------- admin sign-in ---------- */
@@ -140,14 +154,30 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
   }, admin);
 
   /* ---------- admin content ---------- */
-  admin.post("/images", express.raw({ type: () => true, limit: "8mb" }), async (req, res) => {
+  admin.post("/images", express.raw({ type: () => true, limit: "50mb" }), async (req, res) => {
     const type = req.headers["content-type"];
-    if (!IMAGE_TYPES.includes(type) || !Buffer.isBuffer(req.body)) throw new Problem(415, "Use a JPG, PNG, WebP or GIF image.");
+    const video = VIDEO_TYPES.includes(type);
+    if (!(video || IMAGE_TYPES.includes(type)) || !Buffer.isBuffer(req.body)) throw new Problem(415, "Use a JPG, PNG, WebP or GIF image, or an MP4 or WebM video.");
+    if (!video && req.body.length > 8 * MB) throw new Problem(413, "Images must be under 8 MB.");
     const key = crypto.randomUUID();
     await db.query("insert into images (id, type, bytes) values ($1, $2, $3)", [key, type, req.body]);
     res.status(201).json({ url: `/api/images/${key}` });
   });
   const dropImage = (url) => url && db.query("delete from images where id = $1", [url.split("/").pop()]);
+
+  admin.post("/gallery", async (req, res) => {
+    const url = image(req.body, "url");
+    const caption = text(req.body, "caption", { label: "Caption" });
+    const [file] = url ? await db.query("select type from images where id = $1", [url.split("/").pop()]) : [];
+    if (!file) throw new Problem(400, "Choose a photo or video first.");
+    const rows = await db.query("insert into gallery (url, type, caption) values ($1,$2,$3) returning id, url, type, caption", [url, file.type, caption]);
+    res.status(201).json(rows[0]);
+  });
+  admin.delete("/gallery/:id", async (req, res) => {
+    const [old] = await db.query("delete from gallery where id = $1 returning url", [id(req)]);
+    await dropImage(old?.url);
+    res.json({ ok: true });
+  });
 
   admin.post("/projects", async (req, res) => {
     const b = req.body;
@@ -396,7 +426,7 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
     const status = err.status ?? (err.code === "23P01" || err.code === "23505" ? 409 : 500);
     if (status >= 500 && !(err instanceof Problem)) console.error(err);
     const message = err instanceof Problem ? err.message
-      : status === 413 ? "Images must be under 8 MB."
+      : status === 413 ? "Files must be under 50 MB."
       : status === 409 ? "That time was just taken. Please pick another."
       : status < 500 ? "That request didn't work." : "Something went wrong on our side. Please try again.";
     res.status(status).json({ error: message });

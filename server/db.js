@@ -20,6 +20,12 @@ create table if not exists hands_on_entries (
 create table if not exists images (
   id text primary key, type text not null, bytes bytea not null,
   created_at timestamptz not null default now());
+-- Stored uncompressed, so one part of a video can be read without loading all of it.
+alter table images alter column bytes set storage external;
+create table if not exists gallery (
+  id bigint generated always as identity primary key,
+  url text not null, type text not null, caption text not null default '',
+  created_at timestamptz not null default now());
 create table if not exists sessions (
   token_hash text primary key, password_hash text not null, expires_at timestamptz not null);
 create table if not exists schedule_settings (

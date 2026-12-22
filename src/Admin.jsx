@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AdminSchedule } from "./AdminSchedule.jsx";
 import { api, useApi } from "./lib.js";
 
-const TABS = [["schedule", "Scheduling"], ["project", "Projects"], ["experience", "Experience"], ["hands", "Hands-on work"]];
+const TABS = [["schedule", "Scheduling"], ["project", "Projects"], ["experience", "Experience"], ["hands", "Hands-on work"], ["gallery", "Gallery"]];
 
 export default function Admin() {
   const { data, error, reload } = useApi("/admin/me");
@@ -24,6 +24,7 @@ export default function Admin() {
         {tab === "project" && <ProjectForm />}
         {tab === "experience" && <ExperienceForm />}
         {tab === "hands" && <HandsOnAdmin />}
+        {tab === "gallery" && <GalleryAdmin />}
       </main>
     </div>
   );
@@ -184,6 +185,75 @@ function HandsOnAdmin() {
           <article key={e.id}>
             <div><h3>{e.title}</h3><p>{e.published ? "Published" : "Draft"}, {e.category}, {e.workDate}</p></div>
             <div className="actions"><button className="btn" onClick={() => { setStatus({}); setEditing(e); }}>Edit</button><button className="btn danger" onClick={() => remove(e)}>Remove</button></div>
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+
+/** Redraws a photo at screen size. This also drops hidden details such as where it was taken. */
+async function cleanPhoto(file) {
+  if (file.type === "image/gif") return file;
+  const picture = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} couldn't be opened as a photo. Try a JPG or PNG.`); });
+  const scale = Math.min(1, 1800 / Math.max(picture.width, picture.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  picture.close();
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.86));
+  if (!blob) throw new Error(`${file.name} couldn't be prepared. Try a smaller photo.`);
+  return blob;
+}
+
+function GalleryAdmin() {
+  const { data, error, reload } = useApi("/gallery");
+  const { status, setStatus, busy, run } = useSave();
+  const save = run(async (f, form) => {
+    const files = f.getAll("files").filter((x) => x.size);
+    if (!files.length) throw new Error("Choose a photo or video first.");
+    for (const file of files) if (file.type.startsWith("video/") && file.size > 50 * 1024 * 1024) throw new Error(`${file.name} is over 50 MB. Trim it or export a smaller copy.`);
+    let added = 0;
+    try {
+      for (const file of files) {
+        const { url } = await api("POST", "/admin/images", file.type.startsWith("video/") ? file : await cleanPhoto(file));
+        await api("POST", "/admin/gallery", { url, caption: String(f.get("caption") ?? "") });
+        added++;
+      }
+    } catch (e) {
+      throw added ? new Error(`Added ${added} of ${files.length}, then stopped: ${e.message}`) : e;
+    } finally { await reload(); }
+    form.reset();
+    return added === 1 ? "Added to the gallery." : `Added ${added} items to the gallery.`;
+  });
+  async function remove(item) {
+    if (!confirm("Remove this from the gallery? This can't be undone.")) return;
+    try {
+      await api("DELETE", `/admin/gallery/${item.id}`);
+      await reload();
+      setStatus({ kind: "ok", text: "Removed from the gallery." });
+    } catch (e) { setStatus({ kind: "error", text: e.message }); }
+  }
+  return (
+    <>
+      <form className="form" onSubmit={save}>
+        <h1>Add to the gallery</h1>
+        <label>Photos or videos<input name="files" type="file" multiple required accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" /></label>
+        <label>Caption (optional)<input name="caption" maxLength="300" placeholder="Finished rack, ready for power" /></label>
+        <p className="hint">Pick several at once and they share the caption. Photos are resized and their location data is removed. Videos: MP4 or WebM, up to 50 MB, posted exactly as they are.</p>
+        <button className="btn solid" disabled={busy}>{busy ? "Uploading…" : "Add to gallery"}</button>
+        <Status {...status} />
+      </form>
+      <section className="manage">
+        <h2>In the gallery</h2>
+        {error && <Status kind="error" text={error.message} />}
+        {data?.length === 0 && <p>Nothing here yet. Add the first photo or video above.</p>}
+        {data?.map((item) => (
+          <article key={item.id}>
+            <div className="thumb">{item.type.startsWith("video/") ? <video src={`${item.url}#t=0.1`} preload="metadata" muted playsInline /> : <img src={item.url} alt="" loading="lazy" />}<p>{item.caption || "No caption"}</p></div>
+            <div className="actions"><button className="btn danger" onClick={() => remove(item)}>Remove</button></div>
           </article>
         ))}
       </section>

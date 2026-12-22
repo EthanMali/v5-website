@@ -225,3 +225,24 @@ test("mailer escapes guest text, retries outages with one key, and gives up on r
   assert.equal(await send(mail), false);
   assert.equal(calls.length, 3);
 });
+
+test("gallery: photos and video, ranges for playback, removal deletes the file", async () => {
+  const put = (type, body) => fetch(base + "/api/admin/images", { method: "POST", headers: { cookie, "Content-Type": type }, body });
+  const bytes = Buffer.from(Array.from({ length: 100 }, (_, i) => i));
+  const { url } = await (await put("video/mp4", bytes)).json();
+  assert.equal((await call("POST", "/api/admin/gallery", { url }, false)).status, 401);
+  assert.equal((await call("POST", "/api/admin/gallery", {})).status, 400);
+  const added = await call("POST", "/api/admin/gallery", { url, caption: "Rack" });
+  assert.equal(added.status, 201);
+  assert.deepEqual((await call("GET", "/api/gallery", undefined, false)).body.map((g) => [g.url, g.type, g.caption]), [[url, "video/mp4", "Rack"]]);
+  const part = await fetch(base + url, { headers: { Range: "bytes=10-19" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), "bytes 10-19/100");
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), bytes.subarray(10, 20));
+  assert.equal((await fetch(base + url, { headers: { Range: "bytes=100-" } })).status, 416);
+  assert.deepEqual(Buffer.from(await (await fetch(base + url)).arrayBuffer()), bytes);
+  assert.equal((await put("image/png", Buffer.alloc(8 * 1024 * 1024 + 1))).status, 413);
+  await call("DELETE", `/api/admin/gallery/${added.body.id}`);
+  assert.equal((await fetch(base + url)).status, 404);
+  assert.equal((await call("GET", "/api/gallery", undefined, false)).body.length, 0);
+});
