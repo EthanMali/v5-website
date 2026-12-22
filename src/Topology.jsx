@@ -6,7 +6,7 @@ const RUNS = [
   "M186 218H206V350H300",
 ];
 
-export function Topology({ active }) {
+export function Topology({ active, down, onToggle, onHover }) {
   return (
     <svg className="topology" viewBox="0 0 300 400" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <g className="ink">
@@ -17,8 +17,9 @@ export function Topology({ active }) {
         <path d="M140 188h34m-6-5 6 5-6 5M174 212h-34m6-5-6 5 6 5" />
       </g>
       {RUNS.map((d, i) => (
-        <g key={d} className={active === i ? "run on" : "run"}>
-          <path d={d} />
+        <g key={d} className={`run${active === i ? " on" : ""}${down.includes(i) ? " down" : ""}`} onClick={() => onToggle(i)} onPointerEnter={() => onHover(i)} onPointerLeave={() => onHover(-1)}>
+          <path className="grab" d={d} />
+          <path className="wire" d={d} pathLength="100" />
           <circle className="packet" r="4" style={{ offsetPath: `path("${d}")`, animationDelay: `${i * 1.3}s` }} />
           <rect x="290" y={45 + i * 100} width="10" height="10" />
         </g>
@@ -30,7 +31,7 @@ export function Topology({ active }) {
 // The same network, narrowed for phones: router on top of the switch.
 const NARROW = ["M40 182H56V50H104", "M40 194H74V150H104", "M40 206H74V250H104", "M40 218H56V350H104"];
 
-export function TopologyNarrow({ active }) {
+export function TopologyNarrow({ active, down, onToggle, onHover }) {
   return (
     <svg className="topology narrow" viewBox="0 0 104 400" aria-hidden="true">
       <circle cx="21" cy="118" r="19" />
@@ -38,8 +39,9 @@ export function TopologyNarrow({ active }) {
       <rect x="2" y="170" width="38" height="60" />
       <path d="M9 189h24m-5-5 5 5-5 5M33 211H9m5-5-5 5 5 5" />
       {NARROW.map((d, i) => (
-        <g key={d} className={active === i ? "run on" : "run"}>
-          <path d={d} />
+        <g key={d} className={`run${active === i ? " on" : ""}${down.includes(i) ? " down" : ""}`} onClick={() => onToggle(i)} onPointerEnter={() => onHover(i)} onPointerLeave={() => onHover(-1)}>
+          <path className="grab" d={d} />
+          <path className="wire" d={d} pathLength="100" />
           <circle className="packet" r="4" style={{ offsetPath: `path("${d}")`, animationDelay: `${i * 1.3}s` }} />
           <rect x="94" y={45 + i * 100} width="10" height="10" />
         </g>

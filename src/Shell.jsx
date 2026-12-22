@@ -6,6 +6,9 @@ export const EMAIL = "ethan.mali.1120@gmail.com";
 export const YEAR = new Date().getFullYear();
 const PAGES = [["/", "Work"], ["/experience", "Experience"], ["/projects", "Projects"], ["/business", "Business"], ["/gallery", "Gallery"]];
 
+/** The terminal lives in main.jsx, above the pages, so it stays put when the page changes. */
+export const openTerminal = () => dispatchEvent(new Event("open-terminal"));
+
 /** Every page is one sheet of the same drawing: header is the uplink, footer is the title block. */
 export function Shell({ children, className = "" }) {
   const { pathname } = useLocation();
@@ -26,6 +29,7 @@ export function Shell({ children, className = "" }) {
         <p className="joke">Yes, I made this website. The typos are handcrafted too.</p>
         <p>© {YEAR} Ethan Malimon</p>
         <p>Gresham, Oregon</p>
+        <button onClick={openTerminal}>Terminal <kbd>`</kbd></button>
         {sheet > 0 && <p>Sheet {sheet} of {pages.length}</p>}
       </footer>
     </div>

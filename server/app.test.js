@@ -37,6 +37,11 @@ before(async () => {
 });
 after(async () => { server.close(); await db.close(); });
 
+test("ping answers with an empty reply that is never cached", async () => {
+  const r = await fetch(base + "/api/ping");
+  assert.deepEqual([r.status, r.headers.get("cache-control"), await r.text()], [204, "no-store", ""]);
+});
+
 test("admin is closed without signing in", async () => {
   for (const [m, u] of [["GET", "/api/admin/schedule"], ["POST", "/api/admin/schedule/links"], ["POST", "/api/admin/projects"], ["DELETE", "/api/admin/hands-on/1"], ["POST", "/api/admin/images"]])
     assert.equal((await call(m, u, m === "GET" ? undefined : {})).status, 401, u);

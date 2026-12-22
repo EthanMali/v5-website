@@ -105,6 +105,7 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
   });
   app.use("/api", express.json({ limit: "100kb" }));
 
+  app.get("/api/ping", (_req, res) => res.status(204).end());
   app.get("/api/health", async (_req, res) => { await db.query("select 1"); res.json({ ok: true }); });
 
   /* ---------- public content ---------- */

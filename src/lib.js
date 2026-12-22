@@ -31,5 +31,13 @@ export const list = (s) => (s ?? "").split(",").map((x) => x.trim()).filter(Bool
 export const MODES = { zoom: "Zoom", in_person: "In person", phone: "Phone call" };
 export const lengthText = (m) => (m < 60 ? `${m} minutes` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : m === 60 ? "1 hour" : `${m / 60} hours`);
 
+/** One real round trip to the server, in milliseconds. */
+export async function ping() {
+  const start = performance.now();
+  const res = await fetch("/api/ping", { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) throw new Error("Request timed out. Check your connection and try again.");
+  return Math.max(1, Math.round(performance.now() - start));
+}
+
 /** Lets the browser fetch a copy of a photo that suits the screen instead of the full-size original. */
 export const photo = (url, sizes) => ({ src: `${url}?w=960`, srcSet: [480, 960, 1600].map((w) => `${url}?w=${w} ${w}w`).join(", "), sizes });

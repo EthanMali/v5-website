@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Languages, Mail, MapPin, Network, Server, Users } from "lucide-react";
-import { EMAIL, Shell, YEAR } from "./Shell.jsx";
-import { Topology, TopologyNarrow } from "./Topology.jsx";
+import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Languages, Mail, MapPin, Network, Server, SquareTerminal, Users } from "lucide-react";
+import { EMAIL, openTerminal, Shell, YEAR } from "./Shell.jsx";
+import { Strengths } from "./Strengths.jsx";
 import { list, photo, useApi } from "./lib.js";
 import { NewYearStrip } from "./NewYearStrip.jsx";
 
-const STRENGTHS = [
+export const STRENGTHS = [
   ["Technical curiosity", "Learning fast and going deeper than the surface."],
   ["Practical problem-solving", "Moving from diagnosis to a working result."],
   ["Ownership", "Planning, documenting, and finishing the job."],
@@ -18,13 +18,13 @@ const DIRECTIONS = [
   [Code2, "Digital projects", "Websites, business tools, full-stack products, automation, and ideas turned into useful software.", "/projects", "View projects"],
   [Users, "Leadership", "Team coordination, training, planning, communication, and steady execution in live environments.", "/experience", "Read background"],
 ];
-const BUSINESSES = [
+export const BUSINESSES = [
   { Icon: Languages, name: "Babel", kind: "Live translation for churches", site: "https://babeltranslation.org",
     summary: "Translates a sermon while it's being preached. Everyone picks from 120+ languages on their own phone, then listens to a natural voice or reads captions. No app and no headsets." },
   { Icon: Server, name: "NextGen IT Supply", kind: "Networking equipment", site: "https://nextgenitsupply.com",
     summary: "Networking hardware, fiber, optics and cabling, with sourcing for special orders and quotes. Ships across the US, with emergency local delivery in parts of the Portland metro area." },
 ];
-const JOBS = [
+export const JOBS = [
   { dates: "2022 - 2026", role: "Network Engineer", company: "House of God Ministry", location: "Springfield, MO",
     detail: "Designed, configured, and maintained routers, switches, firewalls, wired networks, and wireless infrastructure. Monitored performance, solved connectivity issues, documented systems, and planned upgrades.",
     tags: ["Infrastructure", "Troubleshooting", "Documentation"] },
@@ -37,7 +37,6 @@ const JOBS = [
 ];
 
 export function Home() {
-  const [active, setActive] = useState(-1);
   return (
     <Shell>
       <NewYearStrip />
@@ -49,18 +48,10 @@ export function Home() {
           <div className="actions">
             <a className="btn solid" href="#work">Explore my work</a>
             <Link className="btn" to="/projects">See my projects</Link>
+            <button className="btn" onClick={openTerminal}><SquareTerminal size={18} aria-hidden /> Open the terminal</button>
           </div>
         </div>
-        <div className="strengths">
-          <Topology active={active} /><TopologyNarrow active={active} />
-          <ol aria-label="What I bring">
-            {STRENGTHS.map(([name, copy], i) => (
-              <li key={name} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(-1)}>
-                <strong>{name}</strong><span>{copy}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <Strengths items={STRENGTHS} />
       </section>
 
       <section className="section" id="work">
