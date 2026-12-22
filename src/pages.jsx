@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Mail, MapPin, Network, Users } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Languages, Mail, MapPin, Network, Server, Users } from "lucide-react";
 import { EMAIL, Shell, YEAR } from "./Shell.jsx";
 import { Topology } from "./Topology.jsx";
 import { list, useApi } from "./lib.js";
@@ -17,6 +17,11 @@ const DIRECTIONS = [
   [Network, "Technical systems", "Networks, live production, troubleshooting, equipment, and infrastructure that people depend on.", "/experience", "See experience"],
   [Code2, "Digital projects", "Websites, business tools, full-stack products, automation, and ideas turned into useful software.", "/projects", "View projects"],
   [Users, "Leadership", "Team coordination, training, planning, communication, and steady execution in live environments.", "/experience", "Read background"],
+];
+// Add `site: "https://..."` to a business to show a link to its website.
+const BUSINESSES = [
+  { Icon: Languages, name: "Babel Translation", kind: "Translation", summary: "Translation services, so language doesn't get in the way of the message." },
+  { Icon: Server, name: "Nextgen IT Supply", kind: "IT supply", summary: "IT equipment and supplies for people who need their technology to work." },
 ];
 const JOBS = [
   { dates: "2022 - 2026", role: "Network Engineer", company: "House of God Ministry", location: "Springfield, MO",
@@ -154,6 +159,26 @@ export function Projects() {
           ))}
         </div>
       ) : <div className="empty"><Network size={34} strokeWidth={1.3} aria-hidden /><h2>Project archive ready.</h2><p>New work will appear here.</p></div>)}
+    </Shell>
+  );
+}
+
+export function Business() {
+  return (
+    <Shell>
+      <PageHead title="What I offer.">Beyond my own projects, these are the businesses I run. Tell me what you need and I'll get back to you.</PageHead>
+      <div className="directions offers">
+        {BUSINESSES.map(({ Icon, name, kind, summary, site }) => (
+          <article key={name}>
+            <Icon size={34} strokeWidth={1.3} aria-hidden />
+            <p className="where">{kind}</p>
+            <h2>{name}</h2>
+            <p>{summary}</p>
+            {site && <a href={site}>Visit website <ArrowUpRight size={16} aria-hidden /></a>}
+            <a href={`mailto:${EMAIL}?subject=${encodeURIComponent(name)}`}>Ask about {name} <ArrowRight size={16} aria-hidden /></a>
+          </article>
+        ))}
+      </div>
     </Shell>
   );
 }

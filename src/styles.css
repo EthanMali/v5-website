@@ -79,6 +79,8 @@ button { cursor: pointer; }
 .directions article { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; padding: 1.5rem; }
 .directions article + article { border-left: 1.5px solid var(--ink); }
 .directions a { margin-top: auto; padding-top: 0.5rem; font-weight: 600; }
+.directions.offers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin-bottom: clamp(2.5rem, 6vw, 4.5rem); }
+.offers article { padding: clamp(1.5rem, 4vw, 2.5rem); }
 
 .contact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem 2.5rem; padding-block: clamp(2.5rem, 6vw, 4.5rem); border-top: 1.5px solid var(--ink); }
 .contact h2 { font-size: clamp(2rem, 4.5vw, 3.25rem); }
@@ -217,12 +219,17 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.35rem; }
 .off { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 0.75rem; }
 
 @media (max-width: 64rem) {
+  /* No room for a sixth stop here; the home page strip still links to New Year */
+  .top nav { gap: 0.9rem; }
+  .top nav a[href="/new-year"] { display: none; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .directions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .directions article:nth-child(3) { border-left: 0; }
   .directions article:nth-child(n + 3) { border-top: 1.5px solid var(--ink); }
 }
 @media (max-width: 48rem) {
+  .directions.offers { grid-template-columns: minmax(0, 1fr); }
+  .offers article + article { border-left: 0; border-top: 1.5px solid var(--ink); }
   .top { flex-wrap: wrap; column-gap: 1rem; row-gap: 0; }
   .talk { margin-left: auto; }
   .top nav { order: 3; width: 100%; margin: 0; justify-content: space-between; gap: 0.4rem; font-size: clamp(0.76rem, 3.75vw, 0.95rem); }

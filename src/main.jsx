@@ -7,13 +7,13 @@ import { lazy, StrictMode, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { Shell } from "./Shell.jsx";
-import { Experience, HandsOn, Home, Projects } from "./pages.jsx";
+import { Business, Experience, HandsOn, Home, Projects } from "./pages.jsx";
 
 const NewYear = lazy(() => import("./NewYear.jsx"));
 const Schedule = lazy(() => import("./Schedule.jsx"));
 const Admin = lazy(() => import("./Admin.jsx"));
 
-const TITLES = { "/experience": "Experience", "/projects": "Projects", "/hands-on": "Hands-on work", "/new-year": "New Year", "/admin": "Admin" };
+const TITLES = { "/experience": "Experience", "/projects": "Projects", "/hands-on": "Hands-on work", "/business": "Business", "/new-year": "New Year", "/admin": "Admin" };
 
 function PageChange() {
   const { pathname, hash } = useLocation();
@@ -36,6 +36,7 @@ createRoot(document.getElementById("root")).render(
           <Route path="/experience" element={<Experience />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/hands-on" element={<HandsOn />} />
+          <Route path="/business" element={<Business />} />
           <Route path="/new-year" element={<NewYear />} />
           <Route path="/schedule" element={<Schedule />} />
           <Route path="/schedule/:token" element={<Schedule />} />
