@@ -24,6 +24,9 @@ function Meeting({ token }) {
   const url = `/schedule/${encodeURIComponent(token)}`;
   const { data, error, reload } = useApi(url);
   const [made, setMade] = useState(null);
+  // The confirmation replaces a long form, so bring its heading back on screen.
+  const top = useRef(null);
+  useEffect(() => { if (made) top.current?.focus(); }, [made]);
   const view = made ?? data;
   if (!view) return <Shell>{error ? <section className="notice"><h1>{error.status === 404 ? "This link isn't active" : "This didn't load"}</h1><p>{error.message}</p></section> : <p className="loading">Finding open times…</p>}</Shell>;
   const Icon = ICONS[view.mode];
@@ -38,7 +41,7 @@ function Meeting({ token }) {
           {view.mode === "in_person" && <p className="address">{view.location}</p>}
           {view.message && <p className="message">{view.message}</p>}
         </aside>
-        {view.booking ? <Booked url={url} view={view} onCancel={() => { setMade(null); return reload(); }} />
+        {view.booking ? <Booked top={top} url={url} view={view} onCancel={() => { setMade(null); return reload(); }} />
           : <Pick url={url} view={view} onBooked={setMade} reload={reload} />}
       </section>
     </Shell>
@@ -105,14 +108,14 @@ function Pick({ url, view, onBooked, reload }) {
   );
 }
 
-function Booked({ url, view, onCancel }) {
+function Booked({ top, url, view, onCancel }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
   const { start, end, canCancel, phone } = view.booking;
   const cancel = () => api("POST", `${url}/cancel`, {}).then(onCancel, (e) => setError(e.message));
   return (
     <div className="picker booked">
-      <h2>You're booked</h2>
+      <h2 ref={top} tabIndex={-1}>You're booked</h2>
       <p className="when">{longDay(start)}<br />{time(start)} to {time(end)}</p>
       <p className="zone">{zone.replace(/_/g, " ")}</p>
       {view.mode === "zoom" && <p><a className="mail" href={view.location} target="_blank" rel="noreferrer"><Video size={18} aria-hidden /> Join on Zoom</a></p>}
