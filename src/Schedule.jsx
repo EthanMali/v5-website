@@ -63,7 +63,7 @@ function Pick({ url, view, onBooked, reload }) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      onBooked(await api("POST", `${url}/book`, { ...Object.fromEntries(new FormData(e.currentTarget)), start: slot }));
+      onBooked(await api("POST", `${url}/book`, { ...Object.fromEntries(new FormData(e.currentTarget)), start: slot, timezone: zone }));
     } catch (err) {
       setError(err.message);
       if (err.status === 409) { setSlot(null); await reload(); }

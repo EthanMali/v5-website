@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import { DateTime, IANAZone } from "luxon";
 import { calendarFile } from "./ics.js";
+import { whenText } from "./mail.js";
 import { cleanHours, openSlots } from "./slots.js";
 
 const OWNER = "Ethan Malimon";
@@ -55,7 +56,7 @@ function limiter(max, minutes) {
   };
 }
 
-export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonicalHost = "", now = () => new Date() }) {
+export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonicalHost = "", sendMail = null, ownerEmail = "", now = () => new Date() }) {
   const app = express();
   const canLogIn = adminPassword.length >= 12;
   const passwordHash = sha(adminPassword);
@@ -250,8 +251,9 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
     res.json({ ok: true });
   });
   admin.post("/schedule/bookings/:id/cancel", async (req, res) => {
-    await db.query("update bookings set cancelled_by = 'host' where id = $1 and cancelled_by is null", [id(req)]);
+    const [booking] = await db.query("update bookings set cancelled_by = 'host' where id = $1 and cancelled_by is null returning *", [id(req)]);
     res.json({ ok: true });
+    if (booking) notify("host-cancelled", booking);
   });
 
   /* ---------- the guest's side: everything needs the link's token ---------- */
@@ -279,6 +281,43 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
       canCancel: new Date(booking.start_at) > now() } : null,
   });
 
+  /* ---------- booking emails: sent after the reply, so a mail problem never blocks a booking ---------- */
+  const calendarFor = (link, booking, title) => {
+    const where = link.mode === "phone" ? `Phone: ${booking.guest_phone}` : link.location;
+    return calendarFile({ uid: `booking-${booking.id}@portfolio`, start: booking.start_at, end: booking.end_at, title, location: where,
+      description: [`${MODES[link.mode]}, ${link.duration} minutes`, where, booking.note].filter(Boolean).join("\n") });
+  };
+  async function notify(event, booking) {
+    if (!sendMail) return;
+    try {
+      const [link] = await db.query("select * from schedule_links where id = $1", [booking.link_id]);
+      const { timezone } = await getSettings();
+      const guestWhen = whenText(booking, booking.guest_timezone, timezone);
+      const ownerWhen = whenText(booking, timezone, timezone);
+      const booked = event === "booked";
+      const how = [["How", `${MODES[link.mode]}, ${link.duration} minutes`],
+        [{ zoom: "Zoom link", in_person: "Where", phone: "Phone" }[link.mode], link.mode === "phone" ? booking.guest_phone : link.location]];
+      const invite = `${siteUrl}/schedule/${link.token}`;
+      const toGuest = {
+        key: `booking-${booking.id}-${event}-guest`, to: booking.guest_email, replyTo: ownerEmail,
+        subject: `${booked ? "Booked" : "Cancelled"}: ${link.title} with ${OWNER}`,
+        heading: booked ? "Your meeting is booked" : event === "host-cancelled" ? `${OWNER} cancelled this meeting` : "Your meeting is cancelled",
+        rows: [["Meeting", link.title], ["When", guestWhen], ...(booked ? how : [])],
+        link: booked ? { label: "View, change or cancel", url: invite } : link.revoked ? null : { label: "Pick another time", url: invite },
+        calendar: booked && calendarFor(link, booking, `${link.title} with ${OWNER}`),
+      };
+      const toOwner = {
+        key: `booking-${booking.id}-${event}-owner`, to: ownerEmail, replyTo: booking.guest_email,
+        subject: `${booking.guest_name} ${booked ? "booked" : "cancelled"}: ${link.title}`,
+        heading: `${booking.guest_name} ${booked ? "booked a meeting" : "cancelled a meeting"}`,
+        rows: [["Meeting", link.title], ["When", ownerWhen], ["Name", booking.guest_name], ["Email", booking.guest_email], ...(booked ? [...how, ["Note", booking.note]] : [])],
+        link: { label: "Open admin", url: `${siteUrl}/admin` },
+        calendar: booked && calendarFor(link, booking, `${link.title} with ${booking.guest_name}`),
+      };
+      await Promise.all((event === "host-cancelled" ? [toGuest] : [toGuest, toOwner]).map(sendMail));
+    } catch (e) { console.error("Booking emails failed:", e); }
+  }
+
   const guestLimit = limiter(120, 5);
   app.get("/api/schedule/:token", guestLimit, async (req, res) => {
     const { link, booking } = await loadLink(req.params.token);
@@ -290,34 +329,36 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
     const name = text(b, "name", { label: "Your name", max: 120, required: true });
     const mail = email(b, "email", true);
     const note = text(b, "note", { label: "Note", max: 1000 });
+    const zone = IANAZone.isValidZone(b?.timezone) ? b.timezone : "";
     const start = new Date(b?.start);
     if (Number.isNaN(start.getTime())) throw new Problem(400, "Pick a time first.");
+    let made;
     const view = await db.tx(async (q) => {
       await q("select pg_advisory_xact_lock(7461)"); // one booking at a time, so gaps between meetings hold too
       const { link, booking } = await loadLink(req.params.token, q);
       if (booking) throw new Problem(409, "This link already has a meeting booked. Reload the page to see it.");
       const phone = text(b, "phone", { label: "Your phone number", max: 40, required: link.mode === "phone" });
       if (!(await slotsFor(link, q)).includes(start.toISOString())) throw new Problem(409, "That time was just taken. Please pick another.");
-      const [made] = await q(
-        "insert into bookings (link_id, start_at, end_at, guest_name, guest_email, guest_phone, note) values ($1,$2,$3,$4,$5,$6,$7) returning *",
-        [link.id, start, new Date(start.getTime() + link.duration * 60_000), name, mail, phone, note]);
+      [made] = await q(
+        "insert into bookings (link_id, start_at, end_at, guest_name, guest_email, guest_phone, note, guest_timezone) values ($1,$2,$3,$4,$5,$6,$7,$8) returning *",
+        [link.id, start, new Date(start.getTime() + link.duration * 60_000), name, mail, phone, note, zone]);
       return guestView(link, made, [], (await getSettings(q)).timezone);
     });
     res.status(201).json(view);
+    notify("booked", made);
   });
   app.post("/api/schedule/:token/cancel", guestLimit, async (req, res) => {
     const { booking } = await loadLink(req.params.token);
     if (!booking) throw new Problem(409, "There's no meeting to cancel.");
     if (new Date(booking.start_at) <= now()) throw new Problem(409, "This meeting has already started.");
-    await db.query("update bookings set cancelled_by = 'guest' where id = $1 and cancelled_by is null", [booking.id]);
+    const [cancelled] = await db.query("update bookings set cancelled_by = 'guest' where id = $1 and cancelled_by is null returning *", [booking.id]);
     res.json({ ok: true });
+    if (cancelled) notify("guest-cancelled", cancelled);
   });
 
   const sendCalendar = (res, link, booking, title) => {
-    const where = link.mode === "phone" ? `Phone: ${booking.guest_phone}` : link.location;
     res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="meeting.ics"' })
-      .send(calendarFile({ uid: `booking-${booking.id}@portfolio`, start: booking.start_at, end: booking.end_at, title, location: where,
-        description: [`${MODES[link.mode]}, ${link.duration} minutes`, where, booking.note].filter(Boolean).join("\n") }));
+      .send(calendarFor(link, booking, title));
   };
   app.get("/api/schedule/:token/meeting.ics", guestLimit, async (req, res) => {
     const { link, booking } = await loadLink(req.params.token);

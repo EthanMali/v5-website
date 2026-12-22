@@ -80,6 +80,7 @@ button { cursor: pointer; }
 .directions article + article { border-left: 1.5px solid var(--ink); }
 .directions a { margin-top: auto; padding-top: 0.5rem; font-weight: 600; }
 .directions.offers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin-bottom: clamp(2.5rem, 6vw, 4.5rem); }
+.offers a + a { margin-top: 0; }
 .offers article { padding: clamp(1.5rem, 4vw, 2.5rem); }
 
 .contact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem 2.5rem; padding-block: clamp(2.5rem, 6vw, 4.5rem); border-top: 1.5px solid var(--ink); }

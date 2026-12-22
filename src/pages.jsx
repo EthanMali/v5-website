@@ -18,10 +18,11 @@ const DIRECTIONS = [
   [Code2, "Digital projects", "Websites, business tools, full-stack products, automation, and ideas turned into useful software.", "/projects", "View projects"],
   [Users, "Leadership", "Team coordination, training, planning, communication, and steady execution in live environments.", "/experience", "Read background"],
 ];
-// Add `site: "https://..."` to a business to show a link to its website.
 const BUSINESSES = [
-  { Icon: Languages, name: "Babel Translation", kind: "Translation", summary: "Translation services, so language doesn't get in the way of the message." },
-  { Icon: Server, name: "Nextgen IT Supply", kind: "IT supply", summary: "IT equipment and supplies for people who need their technology to work." },
+  { Icon: Languages, name: "Babel", kind: "Live translation for churches", site: "https://babeltranslation.org",
+    summary: "Translates a sermon while it's being preached. Everyone picks from 120+ languages on their own phone, then listens to a natural voice or reads captions. No app and no headsets." },
+  { Icon: Server, name: "NextGen IT Supply", kind: "Networking equipment", site: "https://nextgenitsupply.com",
+    summary: "Networking hardware, fiber, optics and cabling, with sourcing for special orders and quotes. Ships across the US, with emergency local delivery in parts of the Portland metro area." },
 ];
 const JOBS = [
   { dates: "2022 - 2026", role: "Network Engineer", company: "House of God Ministry", location: "Springfield, MO",

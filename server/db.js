@@ -46,6 +46,7 @@ create table if not exists bookings (
   note text not null default '', cancelled_by text,
   created_at timestamptz not null default now(),
   constraint no_double_booking exclude using gist (tstzrange(start_at, end_at) with &&) where (cancelled_by is null));
+alter table bookings add column if not exists guest_timezone text not null default '';
 create unique index if not exists one_booking_per_link on bookings (link_id) where cancelled_by is null;
 `;
 

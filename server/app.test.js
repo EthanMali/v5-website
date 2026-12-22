@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "./app.js";
 import { openDb } from "./db.js";
+import { createMailer } from "./mail.js";
 import { cleanHours, openSlots } from "./slots.js";
 
 const PASSWORD = "local-test-password";
@@ -171,4 +172,56 @@ test("one official address: redirects, share tags, no indexing of invites", asyn
     assert.equal(invite.headers["x-robots-tag"], "noindex");
     assert.ok(!invite.body.includes('a"><script>'));
   } finally { s.close(); await rm(dir, { recursive: true }); }
+});
+
+test("booking emails reach both people; cancelling tells the right ones", async () => {
+  cookie = (await call("POST", "/api/admin/login", { password: PASSWORD })).headers.get("set-cookie").split(";")[0];
+  const sent = [];
+  const s = createApp({ db, adminPassword: PASSWORD, siteUrl: "https://example.dev", ownerEmail: "owner@example.com", sendMail: async (m) => sent.push(m), now: () => clock }).listen(0);
+  await once(s, "listening");
+  const root = `http://127.0.0.1:${s.address().port}/api`;
+  const post = (url, body = {}) => fetch(root + url, { method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(body) });
+  const until = async (n) => { for (let i = 0; i < 100 && sent.length < n; i++) await new Promise((r) => setTimeout(r, 10)); assert.equal(sent.length, n); };
+  try {
+    const token = await newLink();
+    const { slots } = await (await fetch(`${root}/schedule/${token}`)).json();
+    const book = () => post(`/schedule/${token}/book`, { ...guest, start: slots.at(-1), timezone: "America/New_York" });
+    assert.equal((await book()).status, 201);
+    await until(2);
+    const [toGuest, toOwner] = sent;
+    assert.deepEqual([toGuest.to, toGuest.replyTo, toOwner.to, toOwner.replyTo], [guest.email, "owner@example.com", "owner@example.com", guest.email]);
+    assert.match(toGuest.rows[1][1], /E[SD]T/);
+    assert.match(toOwner.rows[1][1], /C[SD]T/);
+    assert.equal(toGuest.link.url, `https://example.dev/schedule/${token}`);
+    assert.match(toGuest.calendar, /BEGIN:VCALENDAR/);
+    assert.equal((await book()).status, 409);
+    await post(`/schedule/${token}/cancel`);
+    await until(4);
+    assert.match(sent[3].subject, /Sam cancelled/);
+    assert.equal((await book()).status, 201);
+    await until(6);
+    const { booking } = (await call("GET", "/api/admin/schedule")).body.links.find((l) => l.token === token);
+    await post(`/admin/schedule/bookings/${booking.id}/cancel`);
+    await post(`/admin/schedule/bookings/${booking.id}/cancel`);
+    await until(7);
+    assert.equal(sent[6].to, guest.email);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(sent.length, 7);
+  } finally { s.close(); }
+});
+
+test("mailer escapes guest text, retries outages with one key, and gives up on refusals", async () => {
+  assert.equal(createMailer({ apiKey: "" }), null);
+  const calls = [];
+  const replies = [500, 200, 403];
+  const send = createMailer({ apiKey: "k", from: "a@b.c", wait: 1, fetch: async (_u, o) => { calls.push(o); return new Response("{}", { status: replies.shift() }); } });
+  const mail = { key: "one", to: "x@y.z", replyTo: "o@y.z", subject: "Hi\nthere", heading: "<b>Sam</b>", rows: [["Note", "<script>"], ["Empty", ""]], calendar: "ICS" };
+  assert.equal(await send(mail), true);
+  assert.deepEqual(calls.map((c) => c.headers["Idempotency-Key"]), ["one", "one"]);
+  const body = JSON.parse(calls[0].body);
+  assert.equal(body.subject, "Hi there");
+  assert.ok(!body.html.includes("<script>") && !body.html.includes("<b>Sam") && !body.html.includes("Empty"));
+  assert.equal(Buffer.from(body.attachments[0].content, "base64").toString(), "ICS");
+  assert.equal(await send(mail), false);
+  assert.equal(calls.length, 3);
 });
