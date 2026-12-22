@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Mail, MapPin, Network, Users } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Cable, Code2, Hammer, Laptop, Mail, MapPin, Monitor, Network, Server, Smartphone, Users } from "lucide-react";
 import { EMAIL, Shell, YEAR } from "./Shell.jsx";
 import { Topology } from "./Topology.jsx";
 import { list, useApi } from "./lib.js";
 import { NewYearStrip } from "./NewYearStrip.jsx";
 
 const STRENGTHS = [
-  ["Technical curiosity", "Learning fast and going deeper than the surface."],
-  ["Practical problem-solving", "Moving from diagnosis to a working result."],
-  ["Ownership", "Planning, documenting, and finishing the job."],
-  ["People skills", "Communicating clearly and helping teams improve."],
+  [Laptop, "Technical curiosity", "Learning fast and going deeper than the surface."],
+  [Monitor, "Practical problem-solving", "Moving from diagnosis to a working result."],
+  [Server, "Ownership", "Planning, documenting, and finishing the job."],
+  [Smartphone, "People skills", "Communicating clearly and helping teams improve."],
 ];
 const DIRECTIONS = [
   [Hammer, "Hands-on work", "Installation, electrical support, cabling, repairs, and the practical work behind a finished result.", "/hands-on", "Open field log"],
@@ -48,8 +48,10 @@ export function Home() {
         <div className="strengths">
           <Topology active={active} />
           <ol aria-label="What I bring">
-            {STRENGTHS.map(([name, copy], i) => (
-              <li key={name} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(-1)}>
+            {STRENGTHS.map(([Icon, name, copy], i) => (
+              <li key={name} className={active === i ? "on" : ""} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(-1)}>
+                <Icon size={44} strokeWidth={1.1} aria-hidden style={{ animationDelay: `${i * 2}s` }} />
+                <small aria-hidden="true">10.0.0.{11 + i}</small>
                 <strong>{name}</strong><span>{copy}</span>
               </li>
             ))}
