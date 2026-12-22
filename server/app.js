@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { DateTime, IANAZone } from "luxon";
@@ -55,13 +55,18 @@ function limiter(max, minutes) {
   };
 }
 
-export function createApp({ db, adminPassword = "", dist, now = () => new Date() }) {
+export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonicalHost = "", now = () => new Date() }) {
   const app = express();
   const canLogIn = adminPassword.length >= 12;
   const passwordHash = sha(adminPassword);
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  // One official address: every other one (www, *.up.railway.app) forwards to it.
+  if (canonicalHost) app.use((req, res, next) => {
+    if (req.hostname === canonicalHost || req.path === "/api/health" || !["GET", "HEAD"].includes(req.method)) return next();
+    res.redirect(301, new URL(req.originalUrl.replace(/^\/+/, "/"), siteUrl).href);
+  });
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff",
@@ -332,7 +337,18 @@ export function createApp({ db, adminPassword = "", dist, now = () => new Date()
   if (dist && existsSync(dist)) {
     app.use("/assets", express.static(path.join(dist, "assets"), { immutable: true, maxAge: "1y", fallthrough: false }));
     app.use(express.static(dist, { index: false }));
-    app.use((_req, res) => res.set("Cache-Control", "no-cache").sendFile("index.html", { root: dist }));
+    const page = readFileSync(path.join(dist, "index.html"), "utf8");
+    const escape = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    app.use((req, res) => {
+      const invite = req.path.startsWith("/schedule");
+      const values = {
+        SITE: siteUrl, PATH: req.path,
+        SHARE_TITLE: invite ? "Schedule a meeting with Ethan Malimon" : "Ethan Malimon | Portfolio",
+        SHARE_TEXT: invite ? "Pick a time that works for you." : "Development, technical systems, hands-on work, and leadership.",
+      };
+      if (invite || req.path.startsWith("/admin")) res.set("X-Robots-Tag", "noindex");
+      res.set("Cache-Control", "no-cache").type("html").send(page.replace(/%(SITE|PATH|SHARE_TITLE|SHARE_TEXT)%/g, (_m, key) => escape(values[key])));
+    });
   }
 
   app.use((err, _req, res, _next) => {

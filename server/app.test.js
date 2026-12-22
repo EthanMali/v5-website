@@ -1,3 +1,8 @@
+import { once } from "node:events";
+import path from "node:path";
+import http from "node:http";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createApp } from "./app.js";
@@ -141,4 +146,29 @@ test("content and images round-trip; drafts stay private; the photo goes with it
   assert.equal(content.projects.length + content.experiences.length, 2);
   await call("POST", "/api/admin/logout", {});
   assert.equal((await call("GET", "/api/admin/schedule")).status, 401);
+});
+
+test("one official address: redirects, share tags, no indexing of invites", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "site-"));
+  await writeFile(path.join(dir, "index.html"), await readFile(new URL("../index.html", import.meta.url)));
+  const s = createApp({ db, dist: dir, siteUrl: "https://example.dev", canonicalHost: "example.dev" }).listen(0);
+  await once(s, "listening");
+  const get = (url, host) => new Promise((resolve, reject) => http.get({ port: s.address().port, path: url, headers: { host } }, (res) => {
+    let body = ""; res.on("data", (d) => (body += d)); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
+  }).on("error", reject));
+  try {
+    const moved = await get("/schedule/abc?x=1", "old.up.railway.app");
+    assert.equal(moved.status, 301);
+    assert.equal(moved.headers.location, "https://example.dev/schedule/abc?x=1");
+    assert.equal((await get("//evil.test/x", "www.example.dev")).headers.location, "https://example.dev/evil.test/x");
+    assert.equal((await get("/api/health", "healthcheck.railway.app")).status, 200);
+    const home = await get("/", "example.dev");
+    assert.equal(home.status, 200);
+    assert.match(home.body, /og:image" content="https:\/\/example\.dev\/og\.png"/);
+    assert.doesNotMatch(home.body, /%(SITE|PATH|SHARE)/);
+    const invite = await get('/schedule/a"><script>', "example.dev");
+    assert.match(invite.body, /Schedule a meeting with Ethan Malimon/);
+    assert.equal(invite.headers["x-robots-tag"], "noindex");
+    assert.ok(!invite.body.includes('a"><script>'));
+  } finally { s.close(); await rm(dir, { recursive: true }); }
 });
