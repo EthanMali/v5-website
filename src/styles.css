@@ -61,22 +61,16 @@ button { cursor: pointer; }
 .hero h1 em { font-style: normal; text-decoration: underline 4px var(--live); text-underline-offset: 0.16em; }
 .lead { font-size: 1.15rem; max-width: 34rem; }
 .hero .actions { margin-top: 2rem; }
-.strengths { width: 100%; max-width: 44rem; overflow: hidden; }
-.strengths ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.strengths li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0.4rem 0.5rem 0; line-height: 1.35; }
-.strengths li svg { animation: arrive 8s linear infinite; }
-.strengths li.on svg { color: var(--live); animation: none; }
-.strengths small { font: 400 0.8rem var(--mono); color: var(--soft); margin-block: 0.3rem 0.5rem; }
-.strengths li span { color: var(--soft); font-size: 0.925rem; margin-top: 0.3rem; }
-.topology { display: block; width: 100%; height: auto; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.topology .stem { display: none; }
-.gear { fill: var(--paper); }
-.labels { fill: var(--ink); stroke: none; font: 600 14px "Overpass", sans-serif; }
-.labels .ip { fill: var(--soft); font: 400 12px var(--mono); }
-.link.on { stroke: var(--live); stroke-width: 3; }
-.packet { fill: var(--live); stroke: none; opacity: 0; animation: packet 8s linear infinite; }
+.strengths { display: grid; grid-template-columns: 18rem minmax(0, 1fr); height: 24rem; }
+.strengths ol { display: grid; grid-template-rows: repeat(4, 6rem); }
+.strengths li { display: flex; flex-direction: column; justify-content: center; padding-left: 1rem; line-height: 1.35; }
+.strengths li span { color: var(--soft); font-size: 0.975rem; }
+.topology { width: 100%; height: 24rem; fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.run rect { fill: var(--paper); }
+.run.on path { stroke: var(--live); stroke-width: 3; }
+.run.on rect { fill: var(--live); }
+.packet { fill: var(--live); stroke: none; opacity: 0; animation: packet 5.2s linear infinite; }
 @keyframes packet { 0% { offset-distance: 0%; opacity: 1; } 24% { offset-distance: 100%; opacity: 1; } 25%, 100% { offset-distance: 100%; opacity: 0; } }
-@keyframes arrive { 0%, 23% { color: var(--ink); } 25%, 29% { color: var(--live); } 36%, 100% { color: var(--ink); } }
 
 .section { padding-block: clamp(2.5rem, 6vw, 4.5rem); border-top: 1.5px solid var(--ink); }
 .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 2.5rem; align-items: end; margin-bottom: 2.5rem; }
@@ -234,16 +228,7 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.35rem; }
   .top nav { order: 3; width: 100%; margin: 0; justify-content: space-between; gap: 0.4rem; font-size: clamp(0.76rem, 3.75vw, 0.95rem); }
   .block p { flex-grow: 1; }
   .top nav a { min-height: 2.75rem; }
-  /* Phones: one line down the middle with a branch to each device */
-  .topology { width: 600px; max-width: none; margin-left: calc(50% - 300px); }
-  .topology .fan { display: none; }
-  .topology .stem { display: inline; }
-  .strengths ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .strengths li { padding: 0 0.9rem 1.75rem; }
-  .strengths li::before { content: ""; position: absolute; top: 22px; right: 0; width: calc(50% - 24px); border-top: 1.5px solid var(--ink); }
-  .strengths li:nth-child(even)::before { right: auto; left: 0; }
-  .strengths li:nth-child(odd)::after { content: ""; position: absolute; top: 0; right: -0.75px; height: 100%; border-left: 1.5px solid var(--ink); }
-  .strengths li:nth-child(3)::after { height: 23px; }
+  .strengths { grid-template-columns: 6.5rem minmax(0, 1fr); }
   .head, .contact, .meeting, .log article, .row, .row.three { grid-template-columns: minmax(0, 1fr); }
   .meeting aside { border-right: 0; border-bottom: 1.5px solid var(--ink); padding: 1.5rem; }
   .picker { padding: 1.5rem; }
@@ -263,5 +248,5 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.35rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .packet, .strengths li svg { animation: none; }
+  .packet { animation: none; }
 }

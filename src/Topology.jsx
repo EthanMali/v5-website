@@ -1,30 +1,28 @@
-// A plain top-down network diagram. The four devices are the list items below it,
-// so each link lands on the middle of a column.
-const COLUMNS = [75, 225, 375, 525];
+// Router, switch, four hosts. Each run ends level with its line in the list beside it.
+const RUNS = [
+  "M186 182H206V50H300",
+  "M186 194H232V150H300",
+  "M186 206H232V250H300",
+  "M186 218H206V350H300",
+];
 
 export function Topology({ active }) {
   return (
-    <svg className="topology" viewBox="0 0 600 290" aria-hidden="true">
-      <path d="M300 58V200" />
-      <path className="stem" d="M300 200V290" />
-      <g className="fan">
-        {COLUMNS.map((x, i) => <path key={x} className={active === i ? "link on" : "link"} d={`M${270 + i * 20} 216L${x} 290`} />)}
-        {COLUMNS.map((x, i) => (
-          <circle key={x} className="packet" r="4.500" style={{ offsetPath: `path("M300 58V200L${270 + i * 20} 216L${x} 290")`, animationDelay: `${i * 2}s` }} />
-        ))}
+    <svg className="topology" viewBox="0 0 300 400" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      <g className="ink">
+        <path d="M0 200H28M84 200H128" />
+        <circle cx="56" cy="200" r="28" />
+        <path d="M56 194V180m-5 5 5-5 5 5M56 206v14m-5-5 5 5 5-5M36 200h13m-5-5 5 5-5 5M76 200H63m5-5-5 5 5 5" />
+        <rect x="128" y="170" width="58" height="60" />
+        <path d="M140 188h34m-6-5 6 5-6 5M174 212h-34m6-5-6 5 6 5" />
       </g>
-      <g className="gear">
-        <path d="M274 60a17 17 0 0 1-2-34 27 27 0 0 1 51-7 21 21 0 0 1 3 41z" />
-        <circle cx="300" cy="122" r="25" />
-        <rect x="240" y="184" width="120" height="34" />
-      </g>
-      <path d="M300 117v-14m-4 4 4-4 4 4M300 127v14m-4-4 4 4 4-4M281 122h13m-4-4 4 4-4 4M319 122h-13m4-4-4 4 4 4" />
-      <path d="M262 196h34m-5-4 5 4-5 4M338 206h-34m5-4-5 4 5 4" />
-      <g className="labels">
-        <text x="360" y="45">Internet</text>
-        <text x="338" y="119">Router</text><text className="ip" x="338" y="136">10.0.0.1</text>
-        <text x="374" y="198">Switch</text><text className="ip" x="374" y="215">10.0.0.2</text>
-      </g>
+      {RUNS.map((d, i) => (
+        <g key={d} className={active === i ? "run on" : "run"}>
+          <path d={d} />
+          <circle className="packet" r="4" style={{ offsetPath: `path("${d}")`, animationDelay: `${i * 1.3}s` }} />
+          <rect x="290" y={45 + i * 100} width="10" height="10" />
+        </g>
+      ))}
     </svg>
   );
 }
