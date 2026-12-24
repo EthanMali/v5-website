@@ -359,3 +359,61 @@ test("client project pages: private link, updates with files, email, off switch"
     assert.equal((await fetch(`${root}/admin/files/${pdf}`, { headers: mine })).status, 404, "removing an update removes its files");
   } finally { s.close(); }
 });
+
+test("signing: a PDF from an email or a project page, once, with a signed copy", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.create(); doc.addPage(); const pdf = Buffer.from(await doc.save());
+  const sent = [];
+  const s = createApp({ db, adminPassword: PASSWORD, ownerEmail: "owner@example.com", siteUrl: "https://example.dev", sendMail: async (m) => { sent.push(m); return true; }, now: () => clock }).listen(0);
+  await once(s, "listening");
+  const root = `http://127.0.0.1:${s.address().port}/api`;
+  const signIn = await fetch(`${root}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: PASSWORD }) });
+  const mine = { cookie: signIn.headers.get("set-cookie").split(";")[0] };
+  const ask = (method, url, body, headers = {}) => fetch(root + url, { method, headers: { ...headers, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const file = async (name, bytes) => (await (await fetch(`${root}/admin/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { ...mine, "Content-Type": "application/octet-stream" }, body: bytes })).json()).id;
+  try {
+    const mail = { key: crypto.randomUUID(), to: "kim@example.com", name: "Kim", subject: "Contract", message: "Hi" };
+    const broken = await file("broken.pdf", "not a pdf"), word = await file("a.docx", "x"), good = await file("Contract.pdf", pdf), extra = await file("Plan.pdf", pdf);
+    for (const id of [broken, word]) assert.equal((await ask("POST", "/admin/clients/email", { ...mail, files: [id], sign: [id] }, mine)).status, 400);
+    assert.equal((await ask("POST", "/admin/clients/email", { ...mail, files: [], sign: [good] }, mine)).status, 400);
+    assert.equal((await ask("POST", "/admin/clients/email", { ...mail, files: [good, extra], sign: [good] }, mine)).status, 201);
+    const token = /https:\/\/example\.dev\/sign\/([\w-]+)$/.exec(sent[0].message)[1];
+    const kim = async () => (await (await ask("GET", "/admin/clients", undefined, mine)).json()).people.find((p) => p.email === "kim@example.com").emails[0].files;
+    assert.deepEqual((await kim()).map((f) => [f.name, Boolean(f.sign), f.signed]), [["Contract.pdf", true, null], ["Plan.pdf", false, null]]);
+
+    const before = await (await ask("GET", `/sign/${token}`)).json();
+    assert.equal(before.signed, null);
+    assert.ok(!JSON.stringify(before).includes("kim@example.com"));
+    const seen = await ask("GET", `/sign/${token}/document`);
+    assert.match(seen.headers.get("content-disposition"), /^inline/);
+    assert.deepEqual(Buffer.from(await seen.arrayBuffer()), pdf);
+    assert.equal((await ask("GET", `/sign/${token}/signed`)).status, 404);
+    assert.equal((await ask("GET", "/sign/wrong")).status, 404);
+
+    const yes = { name: "Кім Łee", email: "kim@work.example", agree: true, strokes: [[[10, 10], [300, 150]], [[5, 5]]] };
+    for (const bad of [{ agree: false }, { name: "" }, { name: "金" }, { email: "x" }, { strokes: [[[999, 1]]] }, { strokes: "x" }]) assert.equal((await ask("POST", `/sign/${token}`, { ...yes, ...bad })).status, 400, JSON.stringify(bad));
+    const both = await Promise.all([1, 2].map(() => ask("POST", `/sign/${token}`, yes)));
+    assert.deepEqual(both.map((r) => r.status).sort(), [201, 409], "only one signature counts");
+    const copy = Buffer.from(await (await ask("GET", `/sign/${token}/signed`)).arrayBuffer());
+    assert.equal((await PDFDocument.load(copy)).getPageCount(), 2);
+    assert.deepEqual(sent.slice(1).map((m) => m.to).sort(), ["kim@example.com", "kim@work.example", "owner@example.com"]);
+    assert.deepEqual(sent[1].files[0].content, copy);
+    assert.equal((await kim())[0].signed.name, "Кім Łee");
+    assert.equal((await ask("GET", `/admin/files/${good}/signed`)).status, 401);
+    assert.equal((await ask("GET", `/admin/files/${good}/signed`, undefined, mine)).status, 200);
+    assert.equal((await ask("DELETE", `/admin/files/${good}/sign`, undefined, mine)).status, 409);
+
+    const { id } = await (await ask("POST", "/admin/client-projects", { title: "Site", clientName: "Kim" }, mine)).json();
+    const [a, b] = [await file("A.pdf", pdf), await file("B.pdf", pdf)];
+    assert.equal((await ask("POST", `/admin/client-projects/${id}/updates`, { message: "Sign", status: "planning", files: [a, b], sign: [a, b] }, mine)).status, 201);
+    const project = async () => (await (await ask("GET", "/admin/client-projects", undefined, mine)).json()).projects.find((p) => p.id === id);
+    const p = await project(), [fa, fb] = p.updates[0].files;
+    assert.equal((await ask("DELETE", `/admin/files/${b}/sign`, undefined, mine)).status, 200);
+    assert.equal((await ask("GET", `/sign/${fb.sign}`)).status, 404, "a cancelled request stops working");
+    assert.equal((await ask("POST", `/sign/${fa.sign}`, { ...yes, strokes: [] })).status, 201);
+    assert.equal((await (await ask("GET", `/project/${p.token}`)).json()).updates[0].files[0].signed.name, "Кім Łee");
+    assert.equal((await ask("DELETE", `/admin/client-projects/updates/${p.updates[0].id}`, undefined, mine)).status, 409, "signed documents are kept");
+    await ask("PUT", `/admin/client-projects/${id}`, { ...p, active: false }, mine);
+    assert.equal((await ask("GET", `/sign/${fa.sign}`)).status, 404, "turning the page off closes its signing links");
+  } finally { s.close(); }
+});

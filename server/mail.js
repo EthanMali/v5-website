@@ -4,6 +4,8 @@ import { DateTime, IANAZone } from "luxon";
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const oneLine = (s) => String(s).replace(/\s+/g, " ").trim();
 
+const links = (html) => html.replace(/https?:\/\/[^\s<&]*[^\s<&.,;:!?)]/g, (url) => `<a href="${url}">${url}</a>`);
+
 export function createMailer({ apiKey, from, fetch = globalThis.fetch, wait = 1000 }) {
   if (!apiKey) return null;
   return async function send({ key, to, replyTo, bcc, sender, subject, heading, rows, link, calendar, message, files = [] }) {
@@ -11,7 +13,7 @@ export function createMailer({ apiKey, from, fetch = globalThis.fetch, wait = 10
     // A letter to a client: only the words that were typed, plus any files.
     if (message) return deliver(key, {
       from: sentBy, to: [to], ...(bcc && { bcc: [bcc] }), reply_to: replyTo, subject: oneLine(subject), text: message,
-      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b">${escape(message).replace(/\r?\n/g, "<br>")}</div>`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b">${links(escape(message)).replace(/\r?\n/g, "<br>")}</div>`,
       ...(files.length && { attachments: files.map((f) => ({ filename: f.filename, content: f.content.toString("base64"), content_type: f.type })) }),
     }, 60_000);
     const shown = rows.filter(([, value]) => value);

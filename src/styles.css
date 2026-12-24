@@ -178,6 +178,20 @@ html:has(.viewer[open]) { overflow: hidden; }
 .docs li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .docs a { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-weight: 600; overflow-wrap: anywhere; }
 .docs a:has(img) { flex-direction: column; align-items: flex-start; }
+.docs .btn { font-weight: 400; min-height: 2.9rem; }
+.docs .signed { flex-basis: 100%; }
+.docs .signed a { display: inline; }
+/* Signing */
+.signing { display: grid; gap: 3rem; max-width: 44rem; }
+.signing section { display: grid; gap: 1rem; justify-items: start; }
+.signing .btn span { overflow-wrap: anywhere; }
+.pad { display: grid; gap: 0.5rem; }
+.pad > div { display: flex; justify-content: space-between; align-items: center; min-height: 2.75rem; }
+.pad svg { width: 100%; border: 1.5px solid var(--soft); background: #fff; touch-action: none; cursor: crosshair; }
+.pad polyline { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.pad .line { stroke: var(--line); stroke-width: 2; }
+.agree { align-items: flex-start; }
+.agree input { margin-top: 0.15rem; }
 .docs img { max-height: 24rem; border: 1.5px solid var(--ink); }
 .empty { border: 1.5px dashed var(--ink); padding: 3rem 1.5rem; margin-bottom: 4rem; display: grid; justify-items: center; gap: 0.6rem; text-align: center; }
 .notice { padding-block: clamp(4rem, 12vw, 8rem); display: grid; justify-items: start; gap: 1.25rem; }
@@ -301,7 +315,9 @@ legend { font-weight: 600; padding: 0; margin-bottom: 0.35rem; }
 .copy .btn { flex: none; }
 .made { border: 1.5px solid var(--ok); background: var(--sheet); padding: 1.25rem; }
 .files { display: grid; gap: 0.5rem; }
-.files li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0.75rem; border: 1.5px solid var(--line); background: var(--sheet); overflow-wrap: anywhere; }
+.files li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0.75rem; border: 1.5px solid var(--line); background: var(--sheet); overflow-wrap: anywhere; }
+.files li > span { flex: 1 1 12rem; }
+.afile { margin-top: 0.5rem; }
 .files .text { flex: none; white-space: nowrap; }
 .sent { flex: 1 1 100%; display: grid; gap: 0.75rem; }
 .sent li { padding-left: 0.9rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; }

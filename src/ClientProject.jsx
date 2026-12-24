@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { FileText, Mail } from "lucide-react";
 import { EMAIL, Shell } from "./Shell.jsx";
 import { fileSize, STAGES, useApi } from "./lib.js";
@@ -38,7 +38,9 @@ export default function ClientProject() {
               const url = `/api/project/${encodeURIComponent(token)}/files/${f.id}`;
               return <li key={f.id}><a href={url} download>
                 {PICTURES.includes(f.type) ? <img src={url} alt="" loading="lazy" /> : <FileText size={22} strokeWidth={1.5} aria-hidden />}
-                <span>{f.name}</span></a> <span className="hint">{fileSize(f.size)}</span></li>;
+                <span>{f.name}</span></a> <span className="hint">{fileSize(f.size)}</span>
+                {f.signed ? <span className="signed">Signed by {f.signed.name}. <a href={`/api/sign/${f.sign}/signed`} download>Download signed copy</a></span>
+                  : f.sign && <Link className="btn solid" to={`/sign/${f.sign}`}>Review and sign</Link>}</li>;
             })}</ul>}
           </article>
         ))}

@@ -1,6 +1,7 @@
 // A private page per client project. Whoever has the link can read it; only admin can change it.
 import crypto from "node:crypto";
 import { MAX_FILES, MAX_TOTAL, UUID } from "./clients.js";
+import { askToSign, FILE_COLUMNS, fileInfo } from "./sign.js";
 
 const STATUS = { planning: "Planning", in_progress: "In progress", review: "Ready for review", done: "Done" };
 
@@ -13,10 +14,10 @@ export function projectRoutes(app, admin, { db, sendMail, ownerEmail, siteUrl, n
     if (!ids.length) return [];
     const [updates, files] = await Promise.all([
       db.query("select id, project_id, message, created_at from project_updates where project_id = any($1::bigint[]) order by created_at desc, id desc", [ids]),
-      db.query("select f.id, f.name, f.type, f.size, f.update_id from client_files f join project_updates u on u.id = f.update_id where u.project_id = any($1::bigint[]) order by f.created_at, f.name", [ids]),
+      db.query(`select ${FILE_COLUMNS}, f.update_id from client_files f join project_updates u on u.id = f.update_id where u.project_id = any($1::bigint[]) order by f.created_at, f.name`, [ids]),
     ]);
     return updates.map((u) => ({ id: u.id, projectId: u.project_id, message: u.message, at: u.created_at,
-      files: files.filter((f) => String(f.update_id) === String(u.id)).map(({ id: file, name, type, size }) => ({ id: file, name, type, size })) }));
+      files: files.filter((f) => String(f.update_id) === String(u.id)).map(fileInfo) }));
   }
 
   /* ---------- admin ---------- */
@@ -54,7 +55,7 @@ export function projectRoutes(app, admin, { db, sendMail, ownerEmail, siteUrl, n
     const ids = Array.isArray(b.files) ? [...new Set(b.files)] : [];
     if (!message && !ids.length) throw new Problem(400, "Write an update or add a file.");
     if (ids.length > MAX_FILES || ids.some((x) => !UUID.test(x))) throw new Problem(400, `Add up to ${MAX_FILES} files at a time.`);
-    const { p, u, files } = await db.tx(async (q) => {
+    const { p, u, files, asked } = await db.tx(async (q) => {
       const [p] = await q("update client_projects set status = $2 where id = $1 returning *", [project, status]);
       if (!p) throw new Problem(404, "That project no longer exists.");
       if (b.notify && !p.active) throw new Problem(400, "This page is turned off, so the link in the email wouldn't open. Turn it on first.");
@@ -63,17 +64,22 @@ export function projectRoutes(app, admin, { db, sendMail, ownerEmail, siteUrl, n
       const files = ids.length ? await q("update client_files set update_id = $1 where id = any($2::text[]) and email_id is null and update_id is null returning name, size", [u.id, ids]) : [];
       if (files.length !== ids.length) throw new Problem(400, "A file is missing. Remove it, add it again, then post.");
       if (files.reduce((sum, f) => sum + f.size, 0) > MAX_TOTAL) throw new Problem(413, "Files can be 15 MB in total for each update.");
-      return { p, u, files };
+      return { p, u, files, asked: await askToSign(q, ids, b.sign, Problem) };
     });
     const emailed = b.notify ? await write({
       key: `project-update-${p.token}-${u.id}`, to: p.client_email, subject: `Update on ${p.title}`, heading: `Update on ${p.title}`,
-      rows: [["Status", STATUS[p.status]], ["Update", message], ["New files", files.map((f) => f.name).join("\n")]],
+      rows: [["Status", STATUS[p.status]], ["Update", message], ["New files", files.map((f) => f.name).join("\n")], ["Needs your signature", asked.map((f) => f.name).join("\n")]],
       link: { label: "Open project page", url: pageUrl(p) },
     }) : null;
     res.status(201).json({ emailed });
   });
   admin.delete("/client-projects/updates/:id", async (req, res) => {
-    await db.query("delete from project_updates where id = $1", [id(req)]); // its files go with it
+    // Its files go with it, so an update holding a signed document has to stay.
+    await db.tx(async (q) => {
+      const files = await q("select signed_at from client_files where update_id = $1 for update", [id(req)]);
+      if (files.some((f) => f.signed_at)) throw new Problem(409, "This update has a signed document, so it can't be removed. You can turn the page off instead.");
+      await q("delete from project_updates where id = $1", [id(req)]);
+    });
     res.json({ ok: true });
   });
 

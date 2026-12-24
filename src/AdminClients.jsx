@@ -34,10 +34,30 @@ export function Attach({ label, files, setFiles, onError }) {
     <>
       <label>{label}<input type="file" multiple accept={KINDS} onChange={add} /></label>
       {files.length > 0 && <ul className="files" aria-label="Added files">{files.map((f, i) => (
-        <li key={i}><span>{f.name}, {fileSize(f.size)}</span><button type="button" className="text" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}>Remove</button></li>
+        <li key={i}><span>{f.name}, {fileSize(f.size)}</span>
+          {/\.pdf$/i.test(f.name) && <label className="check"><input type="checkbox" checked={Boolean(f.sign)} onChange={(e) => { f.sign = e.target.checked; setFiles([...files]); }} /> Needs signature</label>}
+          <button type="button" className="text" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}>Remove</button></li>
       ))}</ul>}
-      <p className="hint">PDF, Word, Excel, PowerPoint, CSV, text or photos, up to 15 MB in total.</p>
+      <p className="hint">PDF, Word, Excel, PowerPoint, CSV, text or photos, up to 15 MB in total. Any PDF can ask for a signature.</p>
     </>
+  );
+}
+
+// A sent file, and where its signature stands.
+export function AdminFile({ f, reload }) {
+  const [note, setNote] = useState("");
+  const copy = () => navigator.clipboard.writeText(`${location.origin}/sign/${f.sign}`).then(() => setNote("Copied"), () => setNote("Couldn't copy"));
+  const cancel = async () => {
+    if (!confirm(`Stop asking for a signature on ${f.name}? The signing link will stop working.`)) return;
+    try { await api("DELETE", `/admin/files/${f.id}/sign`); } catch (e) { setNote(e.message); }
+    await reload();
+  };
+  return (
+    <div className="afile">
+      <p><a href={`/api/admin/files/${f.id}`} download>{f.name}</a> <span className="hint">{fileSize(f.size)}</span></p>
+      {f.signed ? <p><strong>Signed</strong> by {f.signed.name}, {day(f.signed.at)}. <a href={`/api/admin/files/${f.id}/signed`} download>Download signed copy</a></p>
+        : f.sign && <p>Waiting for signature <button type="button" className="text" onClick={copy}>Copy signing link</button> <button type="button" className="text" onClick={cancel}>Cancel request</button> <span role="status">{note}</span></p>}
+    </div>
   );
 }
 
@@ -50,7 +70,7 @@ export function AdminClients({ writeTo, onProject }) {
   return (
     <>
       <Compose key={draft} to={to} people={data.people} canSend={data.canSend} reload={reload} />
-      <People people={data.people} write={write} onProject={onProject} />
+      <People people={data.people} write={write} onProject={onProject} reload={reload} />
     </>
   );
 }
@@ -79,12 +99,12 @@ function Compose({ to, people, canSend, reload }) {
   };
   const send = run(async () => {
     const forgot = !files.length && /attach/i.test(message) ? "\n\nYour message mentions an attachment, but nothing is attached." : "";
-    const listed = files.length ? `\n\nAttached: ${files.map((f) => f.name).join(", ")}` : "";
+    const listed = files.length ? `\n\nAttached: ${files.map((f) => f.name + (f.sign ? " (to sign)" : "")).join(", ")}` : "";
     if (!confirm(`Send this email to ${email.trim()}?${listed}${forgot}`)) return "";
     const ids = [];
     for (const f of files) ids.push(await uploadFile(f));
     try {
-      await api("POST", "/admin/clients/email", { key: key.current, to: email, name, subject, message, files: ids, copy });
+      await api("POST", "/admin/clients/email", { key: key.current, to: email, name, subject, message, files: ids, sign: ids.filter((_, i) => files[i].sign), copy });
     } finally { await reload(); }
     const sentTo = email.trim();
     key.current = crypto.randomUUID();
@@ -114,7 +134,7 @@ function Compose({ to, people, canSend, reload }) {
   );
 }
 
-function People({ people, write, onProject }) {
+function People({ people, write, onProject, reload }) {
   const [find, setFind] = useState("");
   const shown = people.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(find.trim().toLowerCase()));
   return (
@@ -137,7 +157,7 @@ function People({ people, write, onProject }) {
                 <strong>{e.subject}</strong>
                 <p className="hint">{{ sent: "Sent", failed: "Not sent", sending: "Not confirmed" }[e.status]}, {day(e.at)}</p>
                 <p className="written">{e.message}</p>
-                {e.files.map((f) => <p key={f.id}><a href={`/api/admin/files/${f.id}`} download>{f.name}</a> <span className="hint">{fileSize(f.size)}</span></p>)}
+                {e.files.map((f) => <AdminFile key={f.id} f={f} reload={reload} />)}
               </li>
             ))}</ul>
           </details>}

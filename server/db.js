@@ -74,6 +74,12 @@ create table if not exists project_updates (
   project_id bigint not null references client_projects(id) on delete cascade,
   message text not null default '', created_at timestamptz not null default now());
 alter table client_files add column if not exists update_id bigint references project_updates(id) on delete cascade;
+alter table client_files add column if not exists sign_token text unique;
+alter table client_files add column if not exists signer_name text;
+alter table client_files add column if not exists signer_email text;
+alter table client_files add column if not exists signer_ip text;
+alter table client_files add column if not exists signed_at timestamptz;
+alter table client_files add column if not exists signed_bytes bytea;
 create unique index if not exists one_booking_per_link on bookings (link_id) where cancelled_by is null;
 `;
 

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { cleanPhoto, Status, useSave } from "./Admin.jsx";
-import { Attach, uploadFile } from "./AdminClients.jsx";
+import { AdminFile, Attach, uploadFile } from "./AdminClients.jsx";
 import { Copy } from "./AdminSchedule.jsx";
-import { api, fileSize, STAGES, useApi } from "./lib.js";
+import { api, STAGES, useApi } from "./lib.js";
 
 const day = (d) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const pageUrl = (p) => `${location.origin}/project/${p.token}`;
@@ -73,7 +73,7 @@ function Manage({ p, note, canSend, reload, back }) {
       const photo = /\.(jpe?g|png|webp)$/i.test(f.name);
       ids.push(await uploadFile(f, photo ? await cleanPhoto(f) : f, photo ? f.name.replace(/\.\w+$/, ".jpg") : f.name));
     }
-    const { emailed } = await api("POST", `/admin/client-projects/${p.id}/updates`, { message, status: stage, files: ids, notify: notify && canNotify });
+    const { emailed } = await api("POST", `/admin/client-projects/${p.id}/updates`, { message, status: stage, files: ids, sign: ids.filter((_, i) => files[i].sign), notify: notify && canNotify });
     setMessage(""); setFiles([]);
     await reload();
     return mailed("Posted to the project page.", emailed, p.clientEmail);
@@ -110,7 +110,7 @@ function Manage({ p, note, canSend, reload, back }) {
         {p.updates.map((u) => (
           <article key={u.id}>
             <div><h3>{day(u.at)}</h3>{u.message && <p className="written">{u.message}</p>}
-              {u.files.map((f) => <p key={f.id}><a href={`/api/admin/files/${f.id}`} download>{f.name}</a> <span className="hint">{fileSize(f.size)}</span></p>)}</div>
+              {u.files.map((f) => <AdminFile key={f.id} f={f} reload={reload} />)}</div>
             <div className="actions"><button className="btn danger" onClick={() => confirm("Remove this update and its files? This can't be undone.") && act(() => api("DELETE", `/admin/client-projects/updates/${u.id}`))}>Remove</button></div>
           </article>
         ))}
