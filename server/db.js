@@ -53,6 +53,27 @@ create table if not exists bookings (
   created_at timestamptz not null default now(),
   constraint no_double_booking exclude using gist (tstzrange(start_at, end_at) with &&) where (cancelled_by is null));
 alter table bookings add column if not exists guest_timezone text not null default '';
+create table if not exists client_emails (
+  id bigint generated always as identity primary key,
+  key text not null unique, to_name text not null default '', to_email text not null,
+  subject text not null, message text not null,
+  status text not null default 'sending' check (status in ('sending','sent','failed')),
+  created_at timestamptz not null default now());
+create table if not exists client_files (
+  id text primary key, email_id bigint references client_emails(id) on delete cascade,
+  name text not null, type text not null, size int not null, bytes bytea not null,
+  created_at timestamptz not null default now());
+create table if not exists client_projects (
+  id bigint generated always as identity primary key,
+  token text not null unique, title text not null, client_name text not null,
+  client_email text not null default '', summary text not null default '',
+  status text not null default 'planning' check (status in ('planning','in_progress','review','done')),
+  active boolean not null default true, created_at timestamptz not null default now());
+create table if not exists project_updates (
+  id bigint generated always as identity primary key,
+  project_id bigint not null references client_projects(id) on delete cascade,
+  message text not null default '', created_at timestamptz not null default now());
+alter table client_files add column if not exists update_id bigint references project_updates(id) on delete cascade;
 create unique index if not exists one_booking_per_link on bookings (link_id) where cancelled_by is null;
 `;
 

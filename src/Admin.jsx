@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { AdminClients } from "./AdminClients.jsx";
+import { AdminProjects } from "./AdminProjects.jsx";
 import { AdminSchedule } from "./AdminSchedule.jsx";
 import { api, useApi } from "./lib.js";
 
-const TABS = [["schedule", "Scheduling"], ["project", "Projects"], ["experience", "Experience"], ["hands", "Hands-on work"], ["gallery", "Gallery"]];
+const TABS = [["schedule", "Scheduling"], ["clients", "Clients"], ["work", "Client projects"], ["project", "Portfolio projects"], ["experience", "Experience"], ["hands", "Hands-on work"], ["gallery", "Gallery"]];
 
 export default function Admin() {
   const { data, error, reload } = useApi("/admin/me");
   const [tab, setTab] = useState("schedule");
+  const [writeTo, setWriteTo] = useState(null);
   if (!data) return <p className="loading">{error ? error.message : "Loading…"}</p>;
   if (!data.signedIn) return <Login ready={data.ready} onDone={reload} />;
   return (
@@ -15,12 +18,14 @@ export default function Admin() {
       <aside>
         <Link className="brand" to="/"><span>EM</span><strong>Admin</strong></Link>
         <nav aria-label="Admin">
-          {TABS.map(([id, label]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>)}
+          {TABS.map(([id, label]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => { setWriteTo(null); setTab(id); }}>{label}</button>)}
         </nav>
         <div className="foot"><Link to="/">View portfolio</Link><button onClick={() => api("POST", "/admin/logout", {}).then(reload)}>Sign out</button></div>
       </aside>
       <main>
-        {tab === "schedule" && <AdminSchedule />}
+        {tab === "schedule" && <AdminSchedule onEmail={(person) => { setWriteTo(person); setTab("clients"); scrollTo(0, 0); }} />}
+        {tab === "clients" && <AdminClients writeTo={writeTo} onProject={(person) => { setWriteTo(person); setTab("work"); scrollTo(0, 0); }} />}
+        {tab === "work" && <AdminProjects startFor={writeTo} />}
         {tab === "project" && <ProjectForm />}
         {tab === "experience" && <ExperienceForm />}
         {tab === "hands" && <HandsOnAdmin />}
@@ -192,7 +197,7 @@ function HandsOnAdmin() {
 }
 
 /** Redraws a photo at screen size. This also drops hidden details such as where it was taken. */
-async function cleanPhoto(file) {
+export async function cleanPhoto(file) {
   if (file.type === "image/gif") return file;
   const picture = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} couldn't be opened as a photo. Try a JPG or PNG.`); });
   const scale = Math.min(1, 1800 / Math.max(picture.width, picture.height));

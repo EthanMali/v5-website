@@ -267,3 +267,95 @@ test("photos come in phone sizes; odd widths and unreadable files fall back to t
   const broken = Buffer.from("not a photo");
   assert.deepEqual(Buffer.from(await (await fetch(`${base}${await put(broken)}?w=480`)).arrayBuffer()), broken);
 });
+
+test("client emails: private files, history, no doubles, retry after a failure", async () => {
+  const sent = [];
+  let works = true;
+  const s = createApp({ db, adminPassword: PASSWORD, ownerEmail: "owner@example.com", sendMail: async (m) => { sent.push(m); return works; }, now: () => clock }).listen(0);
+  await once(s, "listening");
+  const root = `http://127.0.0.1:${s.address().port}/api/admin`;
+  const signIn = await fetch(`${root}/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: PASSWORD }) });
+  const mine = { cookie: signIn.headers.get("set-cookie").split(";")[0] };
+  const put = (name, body, headers = mine) => fetch(`${root}/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { ...headers, "Content-Type": "application/octet-stream" }, body });
+  const post = (body, headers = mine) => fetch(`${root}/clients/email`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await put("a.pdf", "x", {})).status, 401);
+    assert.equal((await post({}, {})).status, 401);
+    assert.equal((await fetch(`${root}/clients`)).status, 401);
+    assert.equal((await put("virus.exe", "x")).status, 415);
+    const file = (await (await put("../Estimate é.pdf", "PDF bytes")).json()).id;
+    const mail = { key: crypto.randomUUID(), to: "Pat@Example.com", name: "Pat", subject: "Your estimate", message: "Hi\n<b>there</b>", files: [file], copy: true };
+    for (const bad of [{ to: "nope" }, { to: "a@b.co,c@d.co" }, { subject: "" }, { files: [crypto.randomUUID()] }, { key: "x" }]) assert.equal((await post({ ...mail, ...bad })).status, 400, JSON.stringify(bad));
+    assert.equal(sent.length, 0);
+
+    works = false;
+    assert.equal((await post(mail)).status, 502);
+    works = true;
+    assert.equal((await post(mail)).status, 201);
+    assert.equal((await post(mail)).status, 409);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].key, sent[1].key);
+    assert.deepEqual([sent[1].to, sent[1].replyTo, sent[1].bcc, sent[1].files[0].filename, sent[1].files[0].content.toString()], ["Pat@Example.com", "owner@example.com", "owner@example.com", "Estimate é.pdf", "PDF bytes"]);
+
+    const { people, canSend } = await (await fetch(`${root}/clients`, { headers: mine })).json();
+    const pat = people.find((p) => p.email === "Pat@Example.com");
+    assert.equal(canSend, true);
+    assert.deepEqual([pat.emails.length, pat.emails[0].status, pat.emails[0].files[0].name], [1, "sent", "Estimate é.pdf"]);
+    assert.ok(people.some((p) => p.meetings.length), "people who booked are listed");
+    assert.equal((await fetch(`${root}/files/${file}`)).status, 401);
+    const got = await fetch(`${root}/files/${file}`, { headers: mine });
+    assert.match(got.headers.get("content-disposition"), /^attachment/);
+    assert.equal(await got.text(), "PDF bytes");
+  } finally { s.close(); }
+
+  const calls = [];
+  const send = createMailer({ apiKey: "k", from: "Ethan <meetings@x.dev>", fetch: async (_u, o) => { calls.push(JSON.parse(o.body)); return new Response("{}"); } });
+  assert.equal(await send({ key: "c", ...sent[1] }), true);
+  assert.equal(calls[0].from, "Ethan <ethan@x.dev>");
+  assert.deepEqual(calls[0].bcc, ["owner@example.com"]);
+  assert.ok(calls[0].html.includes("<br>") && !calls[0].html.includes("<b>there"));
+  assert.equal(Buffer.from(calls[0].attachments[0].content, "base64").toString(), "PDF bytes");
+});
+
+test("client project pages: private link, updates with files, email, off switch", async () => {
+  const sent = [];
+  const s = createApp({ db, adminPassword: PASSWORD, ownerEmail: "owner@example.com", siteUrl: "https://example.dev", sendMail: async (m) => { sent.push(m); return true; }, now: () => clock }).listen(0);
+  await once(s, "listening");
+  const root = `http://127.0.0.1:${s.address().port}/api`;
+  const signIn = await fetch(`${root}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: PASSWORD }) });
+  const mine = { cookie: signIn.headers.get("set-cookie").split(";")[0] };
+  const ask = (method, url, body, headers = mine) => fetch(root + url, { method, headers: { ...headers, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const file = async (name) => (await (await fetch(`${root}/admin/files?name=${name}`, { method: "POST", headers: { ...mine, "Content-Type": "application/octet-stream" }, body: name })).json()).id;
+  try {
+    for (const [m, u] of [["GET", "/admin/client-projects"], ["POST", "/admin/client-projects"], ["POST", "/admin/client-projects/1/updates"], ["PUT", "/admin/client-projects/1"], ["DELETE", "/admin/client-projects/updates/1"]])
+      assert.equal((await ask(m, u, m === "GET" ? undefined : {}, {})).status, 401, u);
+    const make = async (title) => (await (await ask("POST", "/admin/client-projects", { title, clientName: "Pat", clientEmail: "pat@example.com", notify: true })).json()).id;
+    const a = await make("Office"), b = await make("Other");
+    const all = async () => (await (await ask("GET", "/admin/client-projects")).json()).projects;
+    const [pa, pb] = [a, b].map((x) => x).map(((list) => (x) => list.find((p) => p.id === x))(await all()));
+    assert.equal(sent[0].link.url, `https://example.dev/project/${pa.token}`);
+
+    assert.equal((await ask("POST", `/admin/client-projects/${a}/updates`, { message: "", status: "review" })).status, 400);
+    assert.equal((await ask("POST", `/admin/client-projects/${a}/updates`, { message: "x", status: "nope" })).status, 400);
+    const pdf = await file("plan.pdf");
+    const posted = await ask("POST", `/admin/client-projects/${a}/updates`, { message: "Racks are in", status: "review", files: [pdf], notify: true });
+    assert.deepEqual([posted.status, await posted.json()], [201, { emailed: true }]);
+    assert.equal(sent.at(-1).to, "pat@example.com");
+    assert.equal((await ask("POST", `/admin/client-projects/${b}/updates`, { message: "x", status: "review", files: [pdf] })).status, 400, "a file can't be moved to another project");
+
+    const page = await fetch(`${root}/project/${pa.token}`);
+    const seen = await page.json();
+    assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.deepEqual([seen.status, seen.updates[0].message, seen.updates[0].files[0].name], ["review", "Racks are in", "plan.pdf"]);
+    assert.ok(!JSON.stringify(seen).includes("pat@example.com"));
+    assert.equal(await (await fetch(`${root}/project/${pa.token}/files/${pdf}`)).text(), "plan.pdf");
+    assert.equal((await fetch(`${root}/project/${pb.token}/files/${pdf}`)).status, 404, "one client can't open another's files");
+    assert.equal((await fetch(`${root}/project/wrong`)).status, 404);
+
+    assert.equal((await ask("PUT", `/admin/client-projects/${a}`, { ...pa, status: "done", active: false })).status, 200);
+    assert.equal((await fetch(`${root}/project/${pa.token}`)).status, 404);
+    assert.equal((await fetch(`${root}/project/${pa.token}/files/${pdf}`)).status, 404);
+    await ask("DELETE", `/admin/client-projects/updates/${seen.updates[0].id}`);
+    assert.equal((await fetch(`${root}/admin/files/${pdf}`, { headers: mine })).status, 404, "removing an update removes its files");
+  } finally { s.close(); }
+});

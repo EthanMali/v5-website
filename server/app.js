@@ -4,6 +4,8 @@ import path from "node:path";
 import express from "express";
 import sharp from "sharp";
 import { DateTime, IANAZone } from "luxon";
+import { projectRoutes } from "./clientProjects.js";
+import { clientRoutes } from "./clients.js";
 import { calendarFile } from "./ics.js";
 import { whenText } from "./mail.js";
 import { cleanHours, openSlots } from "./slots.js";
@@ -99,7 +101,7 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
       "Content-Security-Policy":
         "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     });
-    if (/^\/(schedule|admin|api)(\/|$)/.test(req.path)) res.set("X-Robots-Tag", "noindex, nofollow");
+    if (/^\/(schedule|project|admin|api)(\/|$)/.test(req.path)) res.set("X-Robots-Tag", "noindex, nofollow");
     if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
     next();
   });
@@ -254,6 +256,9 @@ export function createApp({ db, adminPassword = "", dist, siteUrl = "", canonica
     await dropImage(old?.image);
     res.json({ ok: true });
   });
+
+  clientRoutes(admin, { db, sendMail, ownerEmail, now, Problem, text, email });
+  projectRoutes(app, admin, { db, sendMail, ownerEmail, siteUrl, now, Problem, text, email, id });
 
   /* ---------- admin scheduling ---------- */
   const getSettings = async (q = db.query) => (await q("select * from schedule_settings where id = 1"))[0];

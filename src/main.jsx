@@ -12,6 +12,7 @@ import { Business, Experience, Home, Projects } from "./pages.jsx";
 
 const NewYear = lazy(() => import("./NewYear.jsx"));
 const Schedule = lazy(() => import("./Schedule.jsx"));
+const ClientProject = lazy(() => import("./ClientProject.jsx"));
 const Terminal = lazy(() => import("./Terminal.jsx"));
 const Admin = lazy(() => import("./Admin.jsx"));
 
@@ -20,7 +21,7 @@ const TITLES = { "/experience": "Experience", "/projects": "Projects", "/busines
 function PageChange() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
-    const name = pathname.startsWith("/schedule") ? "Schedule" : TITLES[pathname];
+    const name = pathname.startsWith("/schedule") ? "Schedule" : pathname.startsWith("/project/") ? "Your project" : TITLES[pathname];
     document.title = name ? `${name} | Ethan Malimon` : "Ethan Malimon | Portfolio";
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -61,6 +62,7 @@ createRoot(document.getElementById("root")).render(
           <Route path="/new-year" element={<NewYear />} />
           <Route path="/schedule" element={<Schedule />} />
           <Route path="/schedule/:token" element={<Schedule />} />
+          <Route path="/project/:token" element={<ClientProject />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<Shell><section className="notice"><h1>Page not found</h1><p>No route to this address.</p><Link className="btn" to="/">Go home</Link></section></Shell>} />
         </Routes>

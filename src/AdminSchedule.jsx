@@ -5,13 +5,13 @@ import { api, lengthText, MODES, useApi } from "./lib.js";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const linkUrl = (token) => `${location.origin}/schedule/${token}`;
 
-export function AdminSchedule() {
+export function AdminSchedule({ onEmail }) {
   const { data, error, reload } = useApi("/admin/schedule");
   if (!data) return <p>{error ? error.message : "Loading…"}</p>;
   return (
     <>
       <NewLink settings={data.settings} reload={reload} />
-      <Links links={data.links} timezone={data.settings.timezone} reload={reload} />
+      <Links links={data.links} timezone={data.settings.timezone} onEmail={onEmail} reload={reload} />
       <Availability settings={data.settings} reload={reload} />
     </>
   );
@@ -47,13 +47,12 @@ function Hours({ value, onChange }) {
   );
 }
 
-function Copy({ token }) {
+export function Copy({ url, label = "Scheduling link" }) {
   const [copied, setCopied] = useState(false);
-  const url = linkUrl(token);
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the field stays selectable */ }
   };
-  return <div className="copy"><input readOnly value={url} aria-label="Scheduling link" onFocus={(e) => e.target.select()} /><button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy link"}</button></div>;
+  return <div className="copy"><input readOnly value={url} aria-label={label} onFocus={(e) => e.target.select()} /><button type="button" className="btn" onClick={copy}>{copied ? "Copied" : "Copy link"}</button></div>;
 }
 
 function NewLink({ settings, reload }) {
@@ -94,12 +93,12 @@ function NewLink({ settings, reload }) {
       {custom && <Hours value={hours} onChange={setHours} />}
       <button className="btn solid" disabled={busy}>{busy ? "Creating…" : "Create link"}</button>
       <Status {...status} />
-      {made && <div className="made" role="status"><p>Link ready for {made.name}. It's good for one meeting.</p><Copy token={made.token} /></div>}
+      {made && <div className="made" role="status"><p>Link ready for {made.name}. It's good for one meeting.</p><Copy url={linkUrl(made.token)} /></div>}
     </form>
   );
 }
 
-function Links({ links, timezone, reload }) {
+function Links({ links, timezone, onEmail, reload }) {
   const [error, setError] = useState("");
   const when = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
   const act = (url, body) => { setError(""); return api("POST", url, body).then(reload, (e) => setError(e.message)); };
@@ -119,10 +118,11 @@ function Links({ links, timezone, reload }) {
               <p>{l.booking.name}, <a href={`mailto:${l.booking.email}`}>{l.booking.email}</a>{l.booking.phone && <>, {l.booking.phone}</>}</p>
               {l.booking.note && <p>“{l.booking.note}”</p>}
             </div>}
-            {!l.booking && !l.revoked && !l.expired && <Copy token={l.token} />}
+            {!l.booking && !l.revoked && !l.expired && <Copy url={linkUrl(l.token)} />}
           </div>
           <div className="actions">
             {l.booking ? <>
+              <button className="btn" onClick={() => onEmail({ name: l.booking.name, email: l.booking.email })}>Email</button>
               <a className="btn" href={`/api/admin/schedule/bookings/${l.booking.id}/meeting.ics`}>Add to calendar</a>
               <button className="btn danger" onClick={() => confirm(`Cancel the meeting with ${l.booking.name}? They'll get an email if booking emails are turned on.`) && act(`/admin/schedule/bookings/${l.booking.id}/cancel`, {})}>Cancel meeting</button>
             </> : !l.expired && <button className="btn" onClick={() => act(`/admin/schedule/links/${l.id}/revoke`, { revoked: !l.revoked })}>{l.revoked ? "Turn on" : "Turn off"}</button>}

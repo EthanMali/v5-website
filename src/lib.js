@@ -28,6 +28,8 @@ export function useApi(url) {
 }
 
 export const list = (s) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+export const STAGES = { planning: "Planning", in_progress: "In progress", review: "Ready for review", done: "Done" };
+export const fileSize = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 export const MODES = { zoom: "Zoom", in_person: "In person", phone: "Phone call" };
 export const lengthText = (m) => (m < 60 ? `${m} minutes` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : m === 60 ? "1 hour" : `${m / 60} hours`);
 
